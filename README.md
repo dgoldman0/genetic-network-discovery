@@ -96,6 +96,15 @@ This read-only report issues no requests. Omit `--state` to use just the links i
 
 The [automated replay](applications/jewish/automation/README.md) shows how to reproduce both commands with actual public measurements. Sharing the same 60 historical surveys across starts increased the number of participants with a continuous interval from 4 to 32 in this example.
 
+## Reconsider pairs through shared contacts
+
+```bash
+printf '%s\n' '{"example":{"version":"1","modes":["all","transversions"]}}' > work/methods.json
+python3 -m genetic_network reconsider "$panel" --methods work/methods.json --out work/review
+```
+
+This read-only command looks for historical pairs with a shared contact and no accepted link. It gives priority to contacts where the two intervals overlap. Each person counts once, even with several segments. The output identifies both supporting intervals and lists the external tests missing for the first six pairs. Change the number of pairs with `--limit`. Include previously accepted returns with `--state` and supply archived method calls with `--evidence`. A fresh output directory preserves each comparison. Nothing enters the measurement queue or changes placement. See the [review format](FORMAT.md#external-review).
+
 ## Verify
 
 ```bash

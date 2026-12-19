@@ -8,6 +8,7 @@ from .coordinator import coordinate
 from .continuity import MINIMA, blocks_from, calibrate
 from .model import Panel, decode, encode, require
 from .placement import placements
+from .reconsider import review
 from .workflow import export, run
 
 
@@ -41,6 +42,13 @@ def main():
     check.add_argument("--minima",nargs="+",default=MINIMA)
     check.add_argument("--seed",type=int,default=1348)
     check.add_argument("--draws",type=int,default=9999)
+    check = sub.add_parser("reconsider", help="review missing historical pairs without issuing work")
+    check.add_argument("panel", type=Path)
+    check.add_argument("--methods", type=Path, required=True, help="JSON object of versions and required modes")
+    check.add_argument("--state", type=Path, help="existing register to read")
+    check.add_argument("--evidence", type=Path, help="archived external calls as JSON lines")
+    check.add_argument("--limit", type=int, default=6, help="number of leading pairs to review")
+    check.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     try:
         if args.out:
@@ -51,6 +59,11 @@ def main():
         if args.mode == "calibrate":
             result = calibrate(panel,blocks_from(args.blocks),state=args.state,minima=args.minima,
                                draws=args.draws,seed=args.seed)
+        elif args.mode == "reconsider":
+            methods = decode(args.methods.read_text(encoding="utf-8"))
+            lines = args.evidence.read_text(encoding="utf-8").splitlines() if args.evidence else []
+            result = review(panel, methods=methods, state=args.state, limit=args.limit,
+                            records=(decode(line) for line in lines))
         elif args.mode == "placements":
             result = placements(panel, state=args.state)
         else:
