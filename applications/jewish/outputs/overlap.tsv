@@ -1,0 +1,3 @@
+participant	partner	seed	path	links	references	chrom	start_bp	end_bp	start_cm	end_cm
+B0124	B0417	S01068	ROQ7>I14852.AG.TW	1	06/64	1	62113597	68476563	90.3504	99
+B0417	B0124	S01068	ROQ7>I14852.AG.TW	1	06/64	1	62113597	68476563	90.3504	99
