@@ -1,3 +1,4 @@
+from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
 import sqlite3
@@ -166,7 +167,7 @@ class AutomationTest(unittest.TestCase):
     def test_changed_history_is_rejected(self):
         self.supply("Y")
         self.go()
-        with sqlite3.connect(self.state) as db:
+        with closing(sqlite3.connect(self.state)) as db, db:
             db.execute("UPDATE tasks SET evidence = 'changed' WHERE evidence IS NOT NULL")
         for check in (self.go, lambda: placements(self.panel,state=self.state)):
             with self.assertRaisesRegex(ValueError, "Modified evidence"):

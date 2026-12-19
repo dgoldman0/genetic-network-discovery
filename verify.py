@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from applications.jewish.prepare import prepare
+from applications.jewish.measurement.verify import verify as verify_measurement
 from applications.jewish.update.verify import verify as verify_update
 from applications.jewish.replay import OUT, report
 from applications.jewish.automation.prepare import OUT as AUTOMATIC, prepare as rebuild
@@ -68,3 +69,4 @@ if __name__ == "__main__":
     require(result.wasSuccessful(), "Failed controls")
     verify(args.source)
     verify_update(args.source)
+    verify_measurement(args.source)

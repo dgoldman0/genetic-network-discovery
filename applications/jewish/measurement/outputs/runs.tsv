@@ -1,0 +1,4 @@
+start	resume	limit	pair_budget	stop	rounds	selected	returned	cached_pairs	worker_batches	worker_pairs	historical_people	completed	participants	intervals
+ROQ4	0	6	12	pair_budget	2	12	12	0	2	12	3	12	4	2
+ROQ4	1	6	313	exhausted	22	130	130	0	22	130	17	142	100	90
+all	0	16	325	exhausted	21	325	325	0	21	325	26	325	122	110

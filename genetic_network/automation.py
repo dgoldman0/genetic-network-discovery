@@ -62,7 +62,7 @@ def collect(panel, journal, folder, queue, pending, decisions, cycle):
     return records
 
 
-def advance(panel, *, observations, state, rounds=1, root=None, person=None, limit=6, returns=()):
+def advance(panel, *, observations, state, rounds=1, root=None, person=None, limit=6, returns=(), reserved=None):
     """Commit each completed batch so the next invocation can resume at its frontier."""
     require(state is not None and str(state) != ":memory:", "Automatic review needs a persistent register")
     require(type(rounds) is int and rounds > 0, "Choose a positive number of rounds")
@@ -77,6 +77,10 @@ def advance(panel, *, observations, state, rounds=1, root=None, person=None, lim
             pending, decisions = journal.load(cache)
             selection = select(panel, pending, decisions, root, person, limit, whole_pairs=True)
             reached, candidates, onward, batch = selection
+            if reserved is not None:
+                require(rounds==1 and not returns and
+                        reserved==([c.proposal.request for c in batch],(tuple(pending),tuple(sorted(decisions)))),
+                        "Register changed during measurement, reselect before review")
             queue = issue(panel, journal, pending, person, onward, batch)
             before = len({r.last for r in reached})
             current = collect(panel, journal, folder, queue, pending, decisions, cycle)

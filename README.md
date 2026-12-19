@@ -42,7 +42,7 @@ python3 -m genetic_network expand "$panel" --state work/jewish-10.sqlite \
 
 The tool checks the counts, stores the evidence, follows newly supported segments and updates priorities. Conflicting returns abort the transaction. Repeating an identical return is safe. A later invocation can use the same database for placement. A new panel revision needs a new database. Keep the previous database for replay.
 
-The program reads screened candidates and measured segment counts. The originating study runs the raw genome screen, constructs the reserved marker sets, imputes genomes when needed and measures the proposed relationships. No job or message goes to another machine or service from this program.
+The program reads screened candidates and measured segment counts. The originating study runs the raw genome screen, constructs the reserved marker sets, imputes genomes when needed and measures the proposed relationships. The built-in search stays local. An explicitly configured worker provides the measurement step.
 
 ## Advance automatically when measurements arrive
 
@@ -58,6 +58,33 @@ python3 -m genetic_network expand "$panel" --state work/practice.sqlite \
 The measurement program can use `pairs.tsv` for file names and survey identities and `samples.tsv` to prepare each distinct sample once. Both tables cover all open requests across the register. The current search's unanswered selections appear in `queue.tsv`. The files `attempts.tsv` and `rounds.tsv` record each selection, missing file, review outcome and change in reach for this invocation.
 
 The search stops when its eligible work ends (`exhausted`), a round receives nothing (`waiting`) or it reaches the round limit (`budget`). A missing file occupies a slot until a result arrives. After adding files, rerun the same command with a new output directory. A bad file rolls back its round. Repair the file and resume from the last committed round. The program exits between invocations and never polls in the background.
+
+## Request fresh measurements
+
+The optional [local worker](FORMAT.md#local-batch-workers) receives a batch of distinct missing pairs and a single preparation list for their samples. The tool records the requests, runs the provider, checks the observations, updates the register and selects again. A completed survey can answer multiple windows for the same pair.
+
+For the public [direct measurement example](applications/jewish/measurement/README.md), set `study` to the prepared calibration directory on the compute host. This provider uses the 26-person archived panel and a separate test register. Put the worker command last.
+
+```bash
+mkdir -p work/worker-files
+OPENBLAS_NUM_THREADS=1 nice -n 15 python3 -B -m genetic_network expand \
+  applications/jewish/automation/outputs/panel.jsonl --root ROQ4 \
+  --observations work/worker-files --state work/worker.sqlite \
+  --limit 6 --rounds 10 --max-pairs 12 --seconds 180 --out work/worker-first \
+  --worker python3 -B "$study/worker.py" "$study/work/worker"
+```
+
+To resume, keep the same register and observation directory, choose a new output directory and supply the next budget. The limits count batches, selected pairs and time allowed for local execution. The command also supports `place` from a participant. The prepared worker computes marker counts at existing imputed intervals. Other public studies can supply a worker that prepares their own observations.
+
+## Check how often other assignments give comparable reach
+
+```bash
+python3 -B -m genetic_network calibrate applications/jewish/update/outputs/panel.jsonl \
+  --blocks applications/jewish/measurement/outputs/blocks.tsv \
+  --draws 9999 --seed 1348 --minima 4 5 6 7 8 10 12 --out work/overlap-check
+```
+
+The [matched comparison](FORMAT.md#matched-reassignment) keeps the observed historical network and varies the assignment of whole sets of starting intervals among comparable people. It returns sensitivity by minimum overlap and each participant's longest continuation. Supply `--state` to include previously received evidence. This read-only operation issues no work and leaves thresholds unchanged.
 
 ## Recheck everyone against the current network
 
@@ -75,4 +102,4 @@ The [automated replay](applications/jewish/automation/README.md) shows how to re
 python3 -B verify.py
 ```
 
-This runs the software controls, the two-step example, the automated replay of 325 historical surveys and the updated network comparison across 1,916 public participants. With a local copy of the source study, `python3 -B verify.py --source ../jewish-genetics` also rebuilds the inputs from the registered Git revisions in a temporary directory. See the [design and acceptance tests](DESIGN.md) and [public application report](applications/jewish/README.md).
+This runs the software controls, the two-step example, the automated replay of 325 historical surveys and the updated network comparison across 1,916 public participants, the measurement replay and both reassignment checks. With a local copy of the source study, `python3 -B verify.py --source ../jewish-genetics` also rebuilds the inputs from the registered Git revisions in a temporary directory. See the [design and acceptance tests](DESIGN.md) and [public application report](applications/jewish/README.md).

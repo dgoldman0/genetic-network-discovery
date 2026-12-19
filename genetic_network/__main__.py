@@ -4,6 +4,8 @@ from pathlib import Path
 import sqlite3
 
 from .automation import advance
+from .coordinator import coordinate
+from .continuity import MINIMA, blocks_from, calibrate
 from .model import Panel, decode, encode, require
 from .placement import placements
 from .workflow import export, run
@@ -28,6 +30,17 @@ def main():
         cmd.add_argument("--returns", type=Path, help="public measurement records in JSON Lines format")
         cmd.add_argument("--observations", type=Path, help="directory of complete whole-pair measurements")
         cmd.add_argument("--rounds", type=int, help="maximum automatic batches, default one")
+        cmd.add_argument("--max-pairs",type=int,help="total unique pair selections per worker invocation")
+        cmd.add_argument("--seconds",type=float,help="total worker time budget in seconds")
+        cmd.add_argument("--worker",nargs=argparse.REMAINDER,help="last argument, executable and optional arguments")
+    check = sub.add_parser("calibrate", help="test placement against matched reassignments")
+    check.add_argument("panel",type=Path)
+    check.add_argument("--blocks",type=Path,required=True,help="TSV columns block and person")
+    check.add_argument("--out",type=Path,required=True)
+    check.add_argument("--state",type=Path,help="existing register to read without issuing work")
+    check.add_argument("--minima",nargs="+",default=MINIMA)
+    check.add_argument("--seed",type=int,default=1348)
+    check.add_argument("--draws",type=int,default=9999)
     args = parser.parse_args()
     try:
         if args.out:
@@ -35,7 +48,10 @@ def main():
             if args.state:
                 require(not args.state.resolve().is_relative_to(args.out.resolve()), "Store state separately")
         panel = Panel.read(args.panel)
-        if args.mode == "placements":
+        if args.mode == "calibrate":
+            result = calibrate(panel,blocks_from(args.blocks),state=args.state,minima=args.minima,
+                               draws=args.draws,seed=args.seed)
+        elif args.mode == "placements":
             result = placements(panel, state=args.state)
         else:
             result = search(panel, args)
@@ -50,6 +66,14 @@ def main():
 
 
 def search(panel, args):
+    if args.worker is not None:
+        require(args.observations is not None and args.returns is None and args.rounds is not None
+                and args.max_pairs is not None and args.seconds is not None,
+                "Worker requires --observations, --rounds, --max-pairs and --seconds without --returns")
+        return coordinate(panel, state=args.state, observations=args.observations, worker=args.worker,
+                          rounds=args.rounds, max_pairs=args.max_pairs, seconds=args.seconds,
+                          root=getattr(args,"root",None),person=getattr(args,"participant",None),limit=args.limit)
+    require(args.max_pairs is None and args.seconds is None,"Explicit budgets require --worker")
     records = [decode(x) for x in args.returns.read_text(encoding="utf-8").splitlines()] if args.returns else []
     options = dict(root=getattr(args, "root", None), person=getattr(args, "participant", None),
                    limit=args.limit, state=args.state, returns=records)

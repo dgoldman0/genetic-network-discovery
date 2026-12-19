@@ -2,6 +2,8 @@
 
 The [updated application](update/README.md) incorporates the completed surveys and carries forward the six outstanding requests. Both nominations in the original single-person example below have now been measured. The original release remains available here for comparison.
 
+The [measurement and calibration study](measurement/README.md) repeats the search with a worker that counts direct marker observations on demand. It also checks how often matched reassignments reproduce the reach of the current network.
+
 ## Original application
 
 The [automated replay](automation/README.md) tests how a search grows from one burial and how the measured network changes what a placement search can recover. It uses archived medieval results and keeps the six open comparisons in this application separate.
