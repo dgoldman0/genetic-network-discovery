@@ -4,12 +4,14 @@ Use measured DNA comparisons to decide which pair to check next. A search can br
 
 The first application starts with published comparisons from [Erfurt and Tàrrega](applications/jewish/README.md). The application includes the compact data needed to run both modes. It works offline with Python 3.10 or later and its standard library. A different public study can supply its own [panel](FORMAT.md) without changing the search code.
 
+The [current public network](applications/jewish/update/README.md) incorporates the completed historical surveys. The main release keeps the 12-centimorgan rule. The separate exploratory comparison tests shorter segments. The [initial panel](applications/jewish/outputs/panel.jsonl) and its original register remain available for replay.
+
 ## Run a search
 
 From the repository root, preview a six-comparison batch, a search from one historical person and a search from one modern participant.
 
 ```bash
-panel=applications/jewish/outputs/panel.jsonl
+panel=applications/jewish/update/outputs/panel.jsonl
 python3 -m genetic_network expand "$panel"
 python3 -m genetic_network expand "$panel" --root ROQ4
 python3 -m genetic_network place "$panel" B0010
@@ -26,7 +28,7 @@ A preview prints the summary and the proposed checks. Append `--out work/example
 Save requests in a local SQLite file by supplying `--state`. The following command starts or reopens the public application's register. The same file serves either mode. The first batch on Project Space is already recorded there.
 
 ```bash
-python3 -m genetic_network expand "$panel" --state work/jewish.sqlite
+python3 -m genetic_network expand "$panel" --state work/jewish-10.sqlite
 ```
 
 Each request identifies the public release, people and proposed interval. A rerun returns outstanding work without issuing duplicate requests. The default six slots include pending comparisons relevant to this search. Set `--limit` to change the batch size. Different searches can have different outstanding requests. Issuing a request writes only to the local register.
@@ -34,7 +36,7 @@ Each request identifies the public release, people and proposed interval. A reru
 The measurement study supplies two disjoint sets of reserved observations for each eligible segment. After obtaining a [return file](FORMAT.md), apply it and select the next batch in one transaction.
 
 ```bash
-python3 -m genetic_network expand "$panel" --state work/jewish.sqlite \
+python3 -m genetic_network expand "$panel" --state work/jewish-10.sqlite \
     --returns work/measurements.jsonl --out work/after-review
 ```
 
@@ -47,7 +49,7 @@ The program reads screened candidates and measured segment counts. The originati
 The automatic search chooses a complete batch before opening any of its files. It checks available measurements, commits each round and uses the updated network to choose again. A separate measurement program can supply [one complete survey per historical pair](FORMAT.md#whole-pair-files). An empty directory produces the work list. These commands create an isolated register for practice.
 
 ```bash
-panel=applications/jewish/outputs/panel.jsonl
+panel=applications/jewish/update/outputs/panel.jsonl
 mkdir -p work/observations
 python3 -m genetic_network expand "$panel" --state work/practice.sqlite \
     --observations work/observations --limit 6 --rounds 10 --out work/initial
@@ -73,4 +75,4 @@ The [automated replay](applications/jewish/automation/README.md) shows how to re
 python3 -B verify.py
 ```
 
-This runs the software controls, the two-step example, the automated replay of 325 historical surveys and the coverage check across 1,916 public participants. With a local copy of the source study, `python3 -B verify.py --source ../jewish-genetics` also rebuilds the inputs from the registered Git revision in a temporary directory. See the [design and acceptance tests](DESIGN.md) and [public application report](applications/jewish/README.md).
+This runs the software controls, the two-step example, the automated replay of 325 historical surveys and the updated network comparison across 1,916 public participants. With a local copy of the source study, `python3 -B verify.py --source ../jewish-genetics` also rebuilds the inputs from the registered Git revisions in a temporary directory. See the [design and acceptance tests](DESIGN.md) and [public application report](applications/jewish/README.md).
