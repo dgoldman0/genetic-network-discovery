@@ -1,0 +1,6 @@
+mode	registered	with_entry	starts_requesting	pair_requests	distinct_pairs	historical_samples	supported_pairs	participants	modern_pairs	intervals	historical_pairs	intervals_excluding_examples
+separate	1916	619	153	199	60	26	10	4	2	2	2	2
+pooled	1916	619	0	60	60	26	10	32	31	31	4	31
+first_ten	1916	619	0	60	60	23	15	14	9	9	4	9
+ROQ4	1916	619	0	142	142	23	43	100	85	90	21	89
+all	1916	619	0	325	325	26	69	122	103	110	31	108

@@ -1,0 +1,7 @@
+direction	window	intervals
+as_nominated	overlap	2
+as_nominated	different_chromosome	48
+as_nominated	insufficient_overlap	25
+reverse_equal_date	overlap	7
+reverse_equal_date	different_chromosome	20
+reverse_equal_date	insufficient_overlap	8

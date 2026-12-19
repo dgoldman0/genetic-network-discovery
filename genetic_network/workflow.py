@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 from .engine import next_targets, opportunities, routes, schedule
 from .journal import transaction
 from .model import require
+from .observations import resolved
 from .review import PROTOCOL
 
 SPAN = "chrom start_bp end_bp start_cm end_cm".split()
@@ -47,41 +48,61 @@ def task(panel, c, person, status):
                 own_start=int(c.own_start))
 
 
+def available(panel, decisions, root, person):
+    reached = list(routes(panel, decisions, person=person, root=root))
+    done = resolved(panel, decisions)
+    return reached, opportunities(panel, done, reached), done
+
+
+def select(panel, pending, decisions, root, person, limit, *, whole_pairs=False):
+    reached, candidates, done = available(panel, decisions, root, person)
+    onward = next_targets(panel, done, reached)
+    batch = schedule(candidates, reached, pending, limit, person is not None, onward, whole_pairs=whole_pairs)
+    return reached, candidates, onward, batch
+
+
+def issue(panel, journal, pending, person, onward, batch, *, preview=False):
+    queue = []
+    for c in batch:
+        key = c.proposal.request
+        status = "pending" if key in pending else ("preview" if preview else "issued")
+        row = task(panel, c, person, status)
+        row["onward"] = len(onward[c.proposal.target])
+        if status == "issued":
+            journal.issue(key, row)
+            pending.append(key)
+        queue.append(row)
+    return queue
+
+
+def tables(panel, pending, decisions, root, person, reached, candidates, queue):
+    history = []
+    for key, d in decisions.items():
+        p = panel.candidates[key]
+        history.append(dict(request=key, origin=p.origin, target=p.target, status=d.result,
+                            supported_segments=len(d.links), source=d.evidence["source"],
+                            source_sha256=d.evidence["source_sha256"]))
+    paths = [dict(**basis(r, person), links=len(r.references), references=",".join(r.references)
+                  or "none", **coords(r.span)) for r in reached]
+    summary = dict(panel=panel.name, release=panel.digest,
+                   mode="place" if person is not None else "expand", start=person or root or "all",
+                   origins=sum(not r.references for r in reached),
+                   historical_people=len({r.last for r in reached}), routes=len(reached),
+                   eligible=len(candidates), batch=len(queue), completed=len(decisions),
+                   open_requests=len(pending))
+    return {"summary": ([summary], None), "queue": (queue, TASK), "routes": (paths, PATH),
+            "reviews": (history, HISTORY)}
+
+
 def run(panel, *, root=None, person=None, limit=6, state=None, returns=()):
     require(state is not None or not returns, "Supply the register that issued these requests")
     with transaction(state, panel) as journal:
         for row in returns:
             journal.receive(row)
         pending, decisions = journal.load()
-        reached = list(routes(panel, decisions, person=person, root=root))
-        candidates = opportunities(panel, decisions, reached)
-        onward = next_targets(panel, decisions, reached)
-        batch = schedule(candidates, reached, pending, limit, person is not None, onward)
-        queue = []
-        for c in batch:
-            key = c.proposal.request
-            status = "pending" if key in pending else ("issued" if state else "preview")
-            row = task(panel, c, person, status)
-            row["onward"] = len(onward[c.proposal.target])
-            if status == "issued":
-                journal.issue(key, row)
-            queue.append(row)
-        history = []
-        for key, d in decisions.items():
-            p = panel.candidates[key]
-            history.append(dict(request=key, origin=p.origin, target=p.target, status=d.result,
-                                supported_segments=len(d.links), source=d.evidence["source"],
-                                source_sha256=d.evidence["source_sha256"]))
-        paths = [dict(**basis(r, person), links=len(r.references), references=",".join(r.references)
-                      or "none", **coords(r.span)) for r in reached]
-        summary = dict(panel=panel.name, release=panel.digest,
-                       mode="place" if person is not None else "expand", start=person or root or "all",
-                       origins=sum(not r.references for r in reached),
-                       historical_people=len({r.last for r in reached}), routes=len(reached),
-                       eligible=len(candidates), batch=len(batch), completed=len(decisions),
-                       open_requests=len(pending)+sum(r["status"] == "issued" for r in queue))
-    return {"summary": ([summary], None), "queue": (queue, TASK), "routes": (paths, PATH),
-            "reviews": (history, HISTORY)}
+        reached, candidates, onward, batch = select(panel, pending, decisions, root, person, limit)
+        queue = issue(panel, journal, pending, person, onward, batch, preview=state is None)
+        return tables(panel, pending, decisions, root, person, reached, candidates, queue)
 
 
 def export(tables, folder):

@@ -1,0 +1,4 @@
+participant	seed	path	nominated_chrom	nominated_start_cm	nominated_end_cm	shared_chrom	start_cm	end_cm	placement_only	after_ROQ4	after_all
+B0124	S01068	ROQ7>I14852.AG.TW	10	133	141	1	90.3504	99	0	0	1
+B0124	S24377	I13862.AG>I14738.SG	10	137	145	10	109	120.7278	0	1	1
+B0417	S01068	ROQ7>I14852.AG.TW	10	133	141	1	90.3504	99	0	0	1

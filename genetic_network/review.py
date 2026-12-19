@@ -39,6 +39,7 @@ class Decision:
     result: str
     links: tuple
     evidence: dict
+    whole_pair: bool = False
 
 
 def assess(panel, data):

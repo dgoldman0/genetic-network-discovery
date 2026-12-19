@@ -7,13 +7,15 @@ import unittest
 
 from applications.jewish.prepare import prepare
 from applications.jewish.replay import OUT, report
+from applications.jewish.automation.prepare import OUT as AUTOMATIC, prepare as rebuild
+from applications.jewish.automation.replay import report as replay
 from genetic_network.workflow import run
 from genetic_network.model import Panel, require
 
 
-def compare(root):
+def compare(root, expected=OUT):
     for item in root.iterdir():
-        require(item.read_bytes() == (OUT/item.name).read_bytes(), item.name)
+        require(item.read_bytes() == (expected/item.name).read_bytes(), item.name)
 
 
 def verify(source=None):
@@ -22,8 +24,16 @@ def verify(source=None):
         if source is not None:
             prepare(source, root/"import")
             compare(root/"import")
+            rebuild(source, root/"rebuild")
+            compare(root/"rebuild",AUTOMATIC)
         report(root/"results")
         compare(root/"results")
+        archive = Panel.read(AUTOMATIC/"panel.jsonl")
+        require(archive.digest == "09aa7b6400f4d38831ed2c9b681bfe64b7683706b6f0f4d744b67ee632ad187d",
+                "Unexpected replay panel")
+        replay(root/"automatic")
+        compare(root/"automatic",AUTOMATIC)
+    print("Verified all 325 withheld pair surveys, single-origin expansion and placement coverage.")
     panel = Panel.read(OUT/"panel.jsonl")
     require(panel.digest == "07b5c6b7c7fc692dc391e138c5a5ef072870a4f172bc8e46b7c2c914e54ff299",
             "Unexpected release")

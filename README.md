@@ -42,10 +42,35 @@ The tool checks the counts, stores the evidence, follows newly supported segment
 
 The program reads screened candidates and measured segment counts. The originating study runs the raw genome screen, constructs the reserved marker sets, imputes genomes when needed and measures the proposed relationships. No job or message goes to another machine or service from this program.
 
+## Advance automatically when measurements arrive
+
+The automatic search chooses a complete batch before opening any of its files. It checks available measurements, commits each round and uses the updated network to choose again. A separate measurement program can supply [one complete survey per historical pair](FORMAT.md#whole-pair-files). An empty directory produces the work list. These commands create an isolated register for practice.
+
+```bash
+panel=applications/jewish/outputs/panel.jsonl
+mkdir -p work/observations
+python3 -m genetic_network expand "$panel" --state work/practice.sqlite \
+    --observations work/observations --limit 6 --rounds 10 --out work/initial
+```
+
+The measurement program can use `pairs.tsv` for file names and survey identities and `samples.tsv` to prepare each distinct sample once. Both tables cover all open requests across the register. The current search's unanswered selections appear in `queue.tsv`. The files `attempts.tsv` and `rounds.tsv` record each selection, missing file, review outcome and change in reach for this invocation.
+
+The search stops when its eligible work ends (`exhausted`), a round receives nothing (`waiting`) or it reaches the round limit (`budget`). A missing file occupies a slot until a result arrives. After adding files, rerun the same command with a new output directory. A bad file rolls back its round. Repair the file and resume from the last committed round. The program exits between invocations and never polls in the background.
+
+## Recheck everyone against the current network
+
+```bash
+python3 -m genetic_network placements "$panel" --state work/practice.sqlite --out work/current
+```
+
+This read-only report issues no requests. Omit `--state` to use just the links in the panel. The participant table includes people without an entry. The interval table follows each seed and historical entry once for both partners and retains the surviving coordinates and evidence references at each reachable destination. An extension can reach someone already present among a participant's other starts.
+
+The [automated replay](applications/jewish/automation/README.md) shows how to reproduce both commands with actual public measurements. Sharing the same 60 historical surveys across starts increased the number of participants with a continuous interval from 4 to 32 in this example.
+
 ## Verify
 
 ```bash
 python3 -B verify.py
 ```
 
-This runs the software controls, replays evidence arriving in two steps, checks every public starting person and compares the application outputs. With a local copy of the source study, `python3 -B verify.py --source ../jewish-genetics` also rebuilds the inputs from the registered Git revision in a temporary directory. See the [design and acceptance tests](DESIGN.md) and [public application report](applications/jewish/README.md).
+This runs the software controls, the two-step example, the automated replay of 325 historical surveys and the coverage check across 1,916 public participants. With a local copy of the source study, `python3 -B verify.py --source ../jewish-genetics` also rebuilds the inputs from the registered Git revision in a temporary directory. See the [design and acceptance tests](DESIGN.md) and [public application report](applications/jewish/README.md).

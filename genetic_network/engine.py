@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from itertools import chain
 
 from .model import Entry, Panel, Proposal, Span, require
+from .observations import pair_key
 
 
 @dataclass(frozen=True)
@@ -26,19 +27,21 @@ class Choice:
     own_start: bool
 
 
-def routes(panel: Panel, decisions, person=None, root=None):
+def routes(panel: Panel, decisions, person=None, root=None, *, all_entries=False):
     """Visit each reachable (start, person, surviving interval) once."""
-    require(person is None or root is None, "Choose one kind of starting person")
+    require(sum((person is not None, root is not None, all_entries)) <= 1,
+            "Choose one kind of starting person")
     todo = deque()
-    if person is None:
+    if person is None and not all_entries:
         origins = panel.roots if root is None else {root}
         require(origins and origins <= panel.people.keys() and not origins & panel.reserved,
                 "Unknown, missing or reserved origin")
         todo.extend(Route(None, (who,), None) for who in sorted(origins))
     else:
-        require(person in panel.modern, "Unknown public participant")
+        require(all_entries or person in panel.modern, "Unknown public participant")
         for e in panel.entries:
-            if person in (e.a, e.b) and e.origin not in panel.reserved and e.span.length >= panel.minimum:
+            if ((all_entries or person in (e.a, e.b))
+                    and e.origin not in panel.reserved and e.span.length >= panel.minimum):
                 todo.append(Route(e, (e.origin,), e.span))
     edges = defaultdict(list)
     extra = (segment for d in decisions.values() for segment in d.links)
@@ -109,11 +112,21 @@ def next_targets(panel, decisions, reachable):
     return result
 
 
-def schedule(choices, reachable, pending, limit, directed, onward):
+def schedule(choices, reachable, pending, limit, directed, onward, *, whole_pairs=False):
     """Outstanding work occupies slots. Rerunning an unchanged request is idempotent."""
-    require(limit > 0, "A batch needs at least one slot")
-    used = [choices[key] for key in pending if key in choices]
-    todo = {k: v for k, v in choices.items() if k not in pending}
+    require(type(limit) is int and limit > 0, "A batch needs a positive integer number of slots")
+    def group(c):
+        return pair_key(c.proposal) if whole_pairs else c.proposal.request
+
+    active = {}
+    for key in pending:
+        if key in choices:
+            active.setdefault(group(choices[key]), choices[key])
+    used = list(active.values())
+    todo = defaultdict(list)
+    for c in choices.values():
+        if group(c) not in active:
+            todo[group(c)].append(c)
     reached = {r.last for r in reachable}
     origins = {x.proposal.origin for x in used}
     targets = {x.proposal.target for x in used}
@@ -131,8 +144,8 @@ def schedule(choices, reachable, pending, limit, directed, onward):
                 len(item.route.people), tie)
 
     while todo and len(used) < limit:
-        c = min(todo.values(), key=rank)
-        todo.pop(c.proposal.request)
+        c = min(chain.from_iterable(todo.values()), key=rank)
+        todo.pop(group(c))
         used.append(c)
         origins.add(c.proposal.origin)
         targets.add(c.proposal.target)

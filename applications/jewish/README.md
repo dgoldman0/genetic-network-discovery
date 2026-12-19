@@ -1,5 +1,7 @@
 # Expanding the Erfurt and Tàrrega network
 
+The [automated replay](automation/README.md) tests how a search grows from one burial and how the measured network changes what a placement search can recover. It uses archived medieval results and keeps the six open comparisons in this application separate.
+
 The first [six requests](outputs/batch.tsv) ask whether an existing medieval match can lead to a person whose DNA can support a further search. All six start at Erfurt. Five point to people buried in present-day Hungary and one to a person buried in Austria. Their dates fall roughly between 550 and 800 CE. A passed comparison could place another measured segment between a modern lead and an older burial.
 
 There is a reason these particular places recur. The earlier screen included many burials from this period in Hungary and Austria. The queue favors comparisons with at least five usable peers and targets with further measured leads. None of the 71 earlier proposals through Tàrrega had five usable peers. In this first batch, the concentration tells us where we can investigate further. Inferring a migration route or ancestry from that concentration would require an independent study of sampling and background sharing.
