@@ -39,3 +39,15 @@ For each interval selected for review, fix the chromosome and the physical and g
 The measurement study would report whether each person's observed alleles permit either transmission and which positions distinguish the parents. Compatibility at successive positions can depend on switching between the person's chromosome copies. Stronger evidence would come from following one copy per person throughout the interval, checking additional markers and comparing partners directly with the common contact left out.
 
 This proposal leaves the existing search, queue and panel format unchanged. A cluster would nominate comparisons for review. Only a separately measured result meeting the application's acceptance rules could extend a route. Before using clusters to rank work, compare recovery on withheld families at equal review budgets, including controls matched for ancestry, coverage and number of partners.
+
+## Proposed cluster-wide joint relationship and dating inference
+
+This proposal is unimplemented. Extending the read-only three-person pedigree
+checks in [PEDIGREES.md](PEDIGREES.md) to whole connected components could
+evaluate uncertain degrees, chromosome-copy parity, burial chronologies,
+uniparental compatibility, and multi-locus segment sharing together. See
+[CLUSTER_INFERENCE.md](CLUSTER_INFERENCE.md) for the two-stage block-collapse
+architecture, the release-bound sufficient-statistics cache contract, the
+explicit boundaries on where caching, CPU, GPU, and NPU acceleration might or
+might not help, and the validation gates required before any code or ranking
+change.
