@@ -113,6 +113,7 @@ class Panel:
         self.people, self.years, self.candidates = {}, {}, {}
         self.modern, self.roots, self.reserved = set(), set(), set()
         self.links, self.entries = [], []
+        self.link_sources = {}
         for r in data:
             if r["kind"] == "person":
                 who = label(r["id"])
@@ -153,6 +154,7 @@ class Panel:
                 require(identity not in links, "Repeated supported segment")
                 links.add(identity)
                 self.links.append(link)
+                self.link_sources[link] = r.get("network")
             elif k == "proposal":
                 a, b = r["origin"], r["target"]
                 require(a != b and {a,b} <= self.people.keys() and self.years[a] >= self.years[b],

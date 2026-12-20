@@ -105,6 +105,17 @@ python3 -m genetic_network reconsider "$panel" --methods work/methods.json --out
 
 This read-only command looks for historical pairs with a shared contact and no accepted link. It gives priority to contacts where the two intervals overlap. Each person counts once, even with several segments. The output identifies both supporting intervals and lists the external tests missing for the first six pairs. Change the number of pairs with `--limit`. Include previously accepted returns with `--state` and supply archived method calls with `--evidence`. A fresh output directory preserves each comparison. Nothing enters the measurement queue or changes placement. See the [review format](FORMAT.md#external-review).
 
+## Search through relatives and compare groups
+
+The [dated kinship search](PEDIGREES.md#search-through-several-people) ranks
+pairs through up to two intermediaries by default. It can also compare two
+disconnected groups using external pair measurements. Both keep genetic evidence
+separate from calendar compatibility and use the register read-only.
+
+```sh
+python3 -B -m genetic_network.pedigrees applications/jewish/update/outputs/panel.jsonl --chains --out work/dated
+```
+
 ## Test a connection through one person
 
 The [three-person search](PEDIGREES.md) lists pairs connected through a chosen person, searches for intermediaries between two people and tests which family configurations fit recorded roles and uncertain dates. A separate evidence file can preserve genome-wide leads with no measured segment. These searches leave every measured link and pending request unchanged.
@@ -116,3 +127,7 @@ python3 -B verify.py
 ```
 
 This runs the software controls, the two-step example, the automated replay of 325 historical surveys and the updated network comparison across 1,916 public participants, the measurement replay and both reassignment checks. With a local copy of the source study, `python3 -B verify.py --source ../jewish-genetics` also rebuilds the inputs from the registered Git revisions in a temporary directory. See the [design and acceptance tests](DESIGN.md) and [public application report](applications/jewish/README.md).
+
+## License
+
+Licensed under the [MIT License](LICENSE). Upstream public genomic datasets referenced by the bundled example application remain governed by their original terms and citation requirements.
