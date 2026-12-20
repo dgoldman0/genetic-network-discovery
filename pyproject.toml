@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "genetic-network-discovery"
 version = "0.6.0"
 description = "Evidence-guided discovery and interval-specific placement on dated genetic networks"
+license = { file = "LICENSE" }
 requires-python = ">=3.10"
 dependencies = []
 
