@@ -42,12 +42,12 @@ This proposal leaves the existing search, queue and panel format unchanged. A cl
 
 ## Proposed cluster-wide joint relationship and dating inference
 
-This proposal is unimplemented. Extending the read-only three-person pedigree
-checks in [PEDIGREES.md](PEDIGREES.md) to whole connected components could
-evaluate uncertain degrees, chromosome-copy parity, burial chronologies,
-uniparental compatibility, and multi-locus segment sharing together. See
-[CLUSTER_INFERENCE.md](CLUSTER_INFERENCE.md) for the two-stage block-collapse
-architecture, the release-bound sufficient-statistics cache contract, the
-explicit boundaries on where caching, CPU, GPU, and NPU acceleration might or
-might not help, and the validation gates required before any code or ranking
-change.
+This proposal is unimplemented in the toolkit. A four-person reference study
+would first test whether another relative clarifies a relationship or a
+birth date. The [cluster inference plan](CLUSTER_INFERENCE.md) separates
+candidate selection from joint scoring of ordered marker observations.
+It specifies reversible family groups, local chromosome-copy assignments,
+dependent date sources, two levels of caching and tests against exhaustive
+small examples. The external measurement study would evaluate the genetic
+models and calibration. The [current commands](PEDIGREES.md), panel format
+and search rankings remain unchanged.
