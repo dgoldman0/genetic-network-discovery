@@ -105,6 +105,10 @@ python3 -m genetic_network reconsider "$panel" --methods work/methods.json --out
 
 This read-only command looks for historical pairs with a shared contact and no accepted link. It gives priority to contacts where the two intervals overlap. Each person counts once, even with several segments. The output identifies both supporting intervals and lists the external tests missing for the first six pairs. Change the number of pairs with `--limit`. Include previously accepted returns with `--state` and supply archived method calls with `--evidence`. A fresh output directory preserves each comparison. Nothing enters the measurement queue or changes placement. See the [review format](FORMAT.md#external-review).
 
+## Test a connection through one person
+
+The [three-person search](PEDIGREES.md) lists pairs connected through a chosen person, searches for intermediaries between two people and tests which family configurations fit recorded roles and uncertain dates. A separate evidence file can preserve genome-wide leads with no measured segment. These searches leave every measured link and pending request unchanged.
+
 ## Verify
 
 ```bash
