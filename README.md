@@ -21,7 +21,7 @@ A preview prints the summary and the proposed checks. Append `--out work/example
 
 **Expansion** searches from the registered origins or a named person. At every step the next person must have the same or an earlier mean date. The search favors new destinations, distributes checks across people, and uses peer coverage and the number of further measured leads to prioritize requests. This favors densely sampled populations. The order reflects opportunities to investigate.
 
-**Placement** takes one registered participant and looks up that person's previously screened partners, chromosome windows and historical matches. It carries a common interval through each supported connection. A proposed window must overlap the surviving interval. A measured tract must itself sustain that overlap to extend the path. The first application requires four centimorgans on the same chromosome and overlapping physical coordinates throughout. The queue favors the participant's original starts and longer intersections. Other proposals on the same stretch retain their own provenance. Even an unbroken overlap leaves the identity of the inherited chromosome copy unresolved.
+**Placement** takes one registered participant and looks up that person's previously screened partners, chromosome windows and historical matches. It carries a common interval through each supported connection. A proposed window must overlap the surviving interval. A measured tract must itself sustain that overlap to extend the path. The first application requires four centimorgans on the same chromosome and overlapping physical coordinates throughout. Each step is a **single-hop placement**: the modern window matches the starting burial directly and extends across a supported historical link on the overlapping stretch, with no requirement that the modern window match the destination burial directly. The queue favors the participant's original starts and longer intersections. Other proposals on the same stretch retain their own provenance. Even an unbroken overlap leaves the identity of the inherited chromosome copy unresolved.
 
 ## Continue after review
 
@@ -84,7 +84,7 @@ python3 -B -m genetic_network calibrate applications/jewish/update/outputs/panel
   --draws 9999 --seed 1348 --minima 4 5 6 7 8 10 12 --out work/overlap-check
 ```
 
-The [matched comparison](FORMAT.md#matched-reassignment) keeps the observed historical network and varies the assignment of whole sets of starting intervals among comparable people. It returns sensitivity by minimum overlap and each participant's longest continuation. Supply `--state` to include previously received evidence. This read-only operation issues no work and leaves thresholds unchanged.
+The [matched comparison](FORMAT.md#matched-reassignment) evaluates this single-hop placement rule: it keeps the observed historical network and varies the assignment of whole sets of starting intervals among comparable people, testing how often matching one burial directly and stepping onto an overlapping historical link yields comparable reach. It returns sensitivity by minimum overlap and each participant's longest continuation. Separate dual-carrier concordance checks—requiring the same modern window to match both linked burials directly on their overlapping stretch—belong to downstream carrier validation. Supply `--state` to include previously received evidence. This read-only operation issues no work and leaves thresholds unchanged.
 
 ## Recheck everyone against the current network
 
