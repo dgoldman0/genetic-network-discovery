@@ -144,6 +144,10 @@ python3 -B -m genetic_network.pedigrees applications/jewish/update/outputs/panel
 
 The [three-person search](PEDIGREES.md) lists pairs connected through a chosen person, searches for intermediaries between two people and tests which family configurations fit recorded roles and uncertain dates. A separate evidence file can preserve genome-wide leads with no measured segment. These searches leave every measured link and pending request unchanged.
 
+The [implementation brief for Y and mitochondrial lineage searches](LINEAGES.md)
+proposes a separate way to find leads and check inheritance through specific
+parents. The current search uses measured segments and reviewed family evidence.
+
 ## Fit a family to marker observations
 
 Install both packages from the repository root with
