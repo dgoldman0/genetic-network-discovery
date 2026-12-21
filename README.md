@@ -12,6 +12,24 @@ test an assumed parent–child path or use it with Discovery to check a
 panel and compare trio histories. Discovery alone needs only the Python
 standard library.
 
+## Install Discovery 0.7.0 and Genetic Kinship 0.2.0
+
+The [combined release](RELEASE.md) supplies both wheels, their source
+distributions and the public examples. From a source checkout, choose
+one installation in a fresh Python environment.
+
+| Purpose | Command |
+|---|---|
+| Network search and dated comparisons | `python3 -m pip install .` |
+| Numerical family models alone | `python3 -m pip install ./genetic_kinship` |
+| Both packages with the network adapter | `python3 -m pip install '.[kinship]' ./genetic_kinship` |
+
+Kinship needs Linux, NumPy and a C++17 compiler named `g++`. The installed
+commands are `genetic-network`, `genetic-network-pedigrees` and
+`genetic-kinship`. Each accepts `--version`. Existing schema 1 panels and
+registers keep their original bindings. The [backward search comparison](https://github.com/dgoldman0/adna-cross-site-kinship/tree/4f9a783bc6b0436f9ee9f1be7d7a84d3b447c447/19_backward_snowball)
+supports keeping placement priorities unchanged.
+
 ## Run a search
 
 From the repository root, preview a six-comparison batch, a search from one historical person and a search from one modern participant.
@@ -31,7 +49,7 @@ A preview prints the summary and the proposed checks. Append `--out work/example
 
 ## Continue after review
 
-Save requests in a local SQLite file by supplying `--state`. The following command starts or reopens the public application's register. The same file serves either mode. The first batch on Project Space is already recorded there.
+Save requests in a local SQLite file by supplying `--state`. The following command starts or reopens the public application's register. The same file serves either mode.
 
 ```bash
 python3 -m genetic_network expand "$panel" --state work/jewish-10.sqlite
@@ -149,7 +167,7 @@ when a ranking depends on marker choice or a particular chromosome.
 python3 -B verify.py
 ```
 
-This runs the software controls, the two-step example, the automated replay of 325 historical surveys and the updated network comparison across 1,916 public participants, the measurement replay and both reassignment checks. With a local copy of the source study, `python3 -B verify.py --source ../jewish-genetics` also rebuilds the inputs from the registered Git revisions in a temporary directory. See the [design and acceptance tests](DESIGN.md) and [public application report](applications/jewish/README.md).
+This runs the software controls, the two-step example, the automated replay of 325 historical surveys and the updated network comparison across 1,916 public participants, the measurement replay, both reassignment checks and the archived four- and five-person simulations. With a local copy of the source study, `python3 -B verify.py --source ../jewish-genetics` also rebuilds the inputs from the registered Git revisions in a temporary directory. See the [design and acceptance tests](DESIGN.md) and [public application report](applications/jewish/README.md).
 
 ## License
 

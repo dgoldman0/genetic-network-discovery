@@ -46,3 +46,35 @@ When changing imported application tables, also run the source-rebuilding check 
 ```sh
 python3 -B verify.py --source /path/to/source-study
 ```
+
+## Build a combined release
+
+Update both distribution versions, optional dependency ranges and command
+versions together. Keep the archived [simulation inputs](applications/complex_kinship/registered/README.md)
+and measured panel digests intact. The two package wheels must remain
+independently installable. Check that each extra selects the other package
+from the local distributions.
+
+Use a Linux build environment with Python 3.10 or later, pip 22.3 or later,
+`venv`, `g++` and NumPy. Run the checks above. The following command packages
+the committed Git revision at `HEAD`. Uncommitted files and local work
+directories stay outside the archive.
+
+```sh
+python3 -m pip install 'build>=1.2' 'setuptools>=77.0.3' wheel
+python3 -B tools/build_release.py
+```
+
+The builder reads a Git snapshot, creates a source distribution for each
+package, builds both wheels from their source distributions, then exercises
+four clean installations outside the checkout. The tests cover Discovery
+alone, Kinship alone, and each choice of optional dependency. By default
+pip downloads a compatible NumPy wheel to temporary storage. For an offline
+build supply `--wheelhouse DIR` containing that wheel. The released archive
+excludes build tools and third-party binaries.
+
+The default output directory is `dist/`. Use `--out DIR` to preserve an
+earlier build or check a second build against it. The zip contains the
+Git revision, versions, file checksums, both wheels, both source distributions
+and the tracked source tree. The adjacent `.zip.sha256` checks the complete
+archive. Build and publication are separate operations.

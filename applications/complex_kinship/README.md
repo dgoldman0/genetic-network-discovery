@@ -147,6 +147,11 @@ a digest of the per-chromosome contributions rounded to ten decimals.
 `stable_omissions` counts how many of the 22 possible single-chromosome
 omissions preserve the complete leading set.
 
+The archived checks reconstruct the registered source files in a
+temporary directory. [Replay instructions](registered/README.md) cover
+the original command and packaging files and the distinction between
+checking a new simulation and reproducing the archived bytes.
+
 To run the numerical tests and regenerate the tables, use the
 [Genetic Kinship requirements](../../genetic_kinship/README.md#installation).
 The tests compare the joint recursion against direct sums over

@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "genetic-kinship"
+version = "0.1.0"
+description = "Joint autosomal inheritance models for three to six observed relatives"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.23"]
+
+[project.optional-dependencies]
+network = ["genetic-network-discovery>=0.6,<0.7"]
+
+[project.scripts]
+genetic-kinship = "genetic_kinship.__main__:main"
+
+[tool.setuptools]
+packages = ["genetic_kinship", "genetic_kinship.reporting"]
+package-dir = {genetic_kinship = "."}
+include-package-data = false
+
+[tool.setuptools.package-data]
+genetic_kinship = ["*.cpp"]

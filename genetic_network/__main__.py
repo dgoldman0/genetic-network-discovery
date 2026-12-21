@@ -6,6 +6,7 @@ import sqlite3
 from .automation import advance
 from .coordinator import coordinate
 from .continuity import MINIMA, blocks_from, calibrate
+from . import __version__
 from .model import Panel, decode, encode, require
 from .placement import placements
 from .reconsider import review
@@ -14,6 +15,7 @@ from .workflow import export, run
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", action="version", version=f"genetic-network-discovery {__version__}")
     sub = parser.add_subparsers(dest="mode", required=True)
     for mode in ("expand", "place", "placements"):
         cmd = sub.add_parser(mode)

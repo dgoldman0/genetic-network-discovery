@@ -3,6 +3,7 @@ import argparse
 from pathlib import Path
 import sqlite3
 
+from .. import __version__
 from ..model import Panel, decode, encode
 from ..workflow import export
 from .search import report
@@ -13,6 +14,7 @@ from .chains import dated_trio, report as chains
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--version", action="version", version=f"genetic-network-discovery {__version__}")
     cli.add_argument("panel", type=Path)
     cli.add_argument("--out", type=Path, required=True)
     cli.add_argument("--evidence", type=Path, help="release-bound family records in JSON Lines")

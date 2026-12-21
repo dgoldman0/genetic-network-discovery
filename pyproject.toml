@@ -1,14 +1,19 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "genetic-network-discovery"
-version = "0.6.0"
+version = "0.7.0"
 description = "Evidence-guided discovery and interval-specific placement on dated genetic networks"
-license = { file = "LICENSE" }
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = []
+
+[project.optional-dependencies]
+kinship = ["genetic-kinship>=0.2,<0.3"]
 
 [project.scripts]
 genetic-network = "genetic_network.__main__:main"

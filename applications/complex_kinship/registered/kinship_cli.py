@@ -1,0 +1,115 @@
+"""Compare inheritance histories with or without a Discovery panel."""
+import argparse
+import csv
+from hashlib import sha256
+import json
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+import numpy as np
+
+from . import fit_path
+from .markers import FIELDS
+
+
+def load(path, ids, *, allow_unmarked=False):
+    """Load only single-allele numeric arrays and explicit sample metadata."""
+    with path.open("rb") as stream:
+        digest = sha256()
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+        stream.seek(0)
+        with np.load(stream, allow_pickle=False) as src:
+            release = src["release"].item()
+            people = src["people"].tolist()
+            assays = src["assays"].tolist()
+            stage = src["marker_stage"].item() if "marker_stage" in src else None
+            data = {name: src[name] for name in FIELDS}
+            if "bp" in src:
+                data["bp"] = src["bp"]
+    if (not isinstance(release, str) or not release.strip() or people != ids
+            or not isinstance(assays, list) or len(assays) != len(ids)
+            or not all(isinstance(x, str) and x.strip() for x in assays)):
+        raise ValueError("Expected a release, ordered people and matching assays")
+    if data["calls"].ndim != 2 or data["calls"].shape[1] != len(ids):
+        raise ValueError("Expected one column of calls per listed person")
+    if stage is None and allow_unmarked:
+        print("Unmarked input. Spacing uses the supplied rows only. Rebuild previously "
+              "spaced observations to recover omitted transversions.", file=sys.stderr)
+        stage = "unspecified"
+    elif stage != "unspaced":
+        raise ValueError("Supply unspaced observations with marker_stage set to unspaced")
+    return data, dict(release=release, assays=assays, marker_stage=stage,
+                      observations_sha256=digest.hexdigest())
+
+
+def path_start(ids, trio):
+    if not 3 <= len(ids) <= 6 or len(set(ids)) != len(ids) or any(not x.strip() for x in ids):
+        raise ValueError("Supply three to six distinct people")
+    start = ids.index(trio[0]) if trio[0] in ids else -1
+    if start < 0 or ids[start:start+3] != trio:
+        raise ValueError("The trio must be consecutive and in path order")
+    return start
+
+
+def standalone(args, data, meta, start):
+    """The operator supplies the parent–child assumptions without a network."""
+    tables = fit_path(data, start)
+    summary = dict(meta, assays=json.dumps(meta["assays"]), query=json.dumps(args.trio),
+                   path=json.dumps(args.path or args.trio), path_status="review_only",
+                   path_model="simple_parent_child", path_directions="hidden",
+                   parent_child_links="assumed", network_checks="none")
+    tables["summary"] = ([summary], None)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=args.out.parent) as tmp:
+        folder = Path(tmp) / "results"
+        folder.mkdir()
+        for name, (rows, fields) in tables.items():
+            with (folder / (name + ".tsv")).open("x", newline="", encoding="utf-8") as f:
+                writer = csv.DictWriter(f, fields or list(rows[0]), delimiter="\t", lineterminator="\n")
+                writer.writeheader()
+                writer.writerows(rows)
+        folder.rename(args.out)
+    print("Assumed parent-child path, review only. No network checks.")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="genetic-kinship", description=__doc__)
+    modes = parser.add_subparsers(dest="mode", required=True)
+    path = modes.add_parser("path", help="Fit an assumed parent-child path without a network")
+    network = modes.add_parser("network", help="Check a Discovery panel and fit a trio or reviewed path")
+    network.add_argument("panel", type=Path)
+    network.add_argument("--evidence", type=Path, help="Panel-bound family roles and birth records")
+    for command in (path, network):
+        command.add_argument("--trio", required=True, nargs=3, metavar=("A", "B", "C"))
+        command.add_argument("--path", nargs="+", metavar="PERSON",
+                             help="Ordered 4-6 person parent-child path containing the target trio")
+        command.add_argument("--observations", required=True, type=Path,
+                             help="Unspaced NPZ in path order, or trio order without --path")
+        command.add_argument("--out", required=True, type=Path, help="New output directory")
+    args = parser.parse_args(argv)
+    if args.out.exists():
+        parser.error("Use a fresh output directory")
+    if args.path and not 4 <= len(args.path) <= 6:
+        parser.error("Supply a path of four to six distinct people")
+    run = standalone
+    if args.mode == "network":
+        try:
+            from .network import run
+        except ModuleNotFoundError as exc:
+            if (exc.name or "").partition(".")[0] != "genetic_network":
+                raise
+            parser.error("The network command requires genetic-network-discovery 0.6")
+    try:
+        ids = args.path or args.trio
+        start = path_start(ids, args.trio)
+        data, meta = load(args.observations, ids, allow_unmarked=args.mode == "network")
+        run(args, data, meta, start)
+    except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()

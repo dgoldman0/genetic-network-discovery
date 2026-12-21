@@ -77,6 +77,7 @@ def standalone(args, data, meta, start):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="genetic-kinship", description=__doc__)
+    parser.add_argument("--version", action="version", version="genetic-kinship 0.2.0")
     modes = parser.add_subparsers(dest="mode", required=True)
     path = modes.add_parser("path", help="Fit an assumed parent-child path without a network")
     network = modes.add_parser("network", help="Check a Discovery panel and fit a trio or reviewed path")
@@ -101,7 +102,7 @@ def main(argv=None):
         except ModuleNotFoundError as exc:
             if (exc.name or "").partition(".")[0] != "genetic_network":
                 raise
-            parser.error("The network command requires genetic-network-discovery 0.6")
+            parser.error("The network command requires genetic-network-discovery 0.6 or 0.7")
     try:
         ids = args.path or args.trio
         start = path_start(ids, args.trio)

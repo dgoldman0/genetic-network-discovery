@@ -137,6 +137,10 @@ python3 -B -S applications/complex_kinship/verify.py
 python3 -B -S applications/complex_kinship/fifth_relative/verify.py
 ```
 
+The [registered source files](../registered/README.md) include the
+original Kinship package metadata. The archive check verifies that version
+in a temporary directory. Fresh simulations record the current sources.
+
 To reproduce the scores, use the [Genetic Kinship requirements](../../../genetic_kinship/README.md#installation)
 and fresh output directories.
 

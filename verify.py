@@ -3,6 +3,8 @@ import argparse
 from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import subprocess
+import sys
 import unittest
 
 from applications.jewish.prepare import prepare
@@ -70,3 +72,6 @@ if __name__ == "__main__":
     verify(args.source)
     verify_update(args.source)
     verify_measurement(args.source)
+    pilot = Path(__file__).resolve().parent/"applications/complex_kinship"
+    for script in ("verify.py", "fifth_relative/verify.py"):
+        subprocess.run([sys.executable, "-B", "-S", pilot/script], check=True)

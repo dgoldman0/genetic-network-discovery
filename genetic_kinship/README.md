@@ -8,7 +8,7 @@ help distinguish these alternatives. The path calculation shows how the
 answers change as relatives enter the fit.
 
 The package runs on its own. Its optional network command uses Genetic
-Network Discovery 0.6 to check a panel, evaluate family roles and dates, and
+Network Discovery 0.6 or 0.7 to check a panel, evaluate roles and dates, and
 compare a wider set of three-person histories. Both commands produce reports
 for review. Neither changes a network, updates a register or issues work.
 
@@ -23,16 +23,18 @@ root, install the numerical package alone with
 python3 -m pip install ./genetic_kinship
 ```
 
-For both commands, install the two local packages together with
+For both commands in the [combined release](../RELEASE.md), install
+the two local packages together with
 
 ```sh
-python3 -m pip install . ./genetic_kinship
+python3 -m pip install . './genetic_kinship[network]'
 ```
 
 Installing the repository root alone installs only Discovery, which uses the
 Python standard library. The commands below also work from the repository
 root when the dependencies are present. The installed `genetic-kinship`
-command is equivalent to `python3 -m genetic_kinship`.
+command is equivalent to `python3 -m genetic_kinship`. Check this release
+with `genetic-kinship --version`, which reports `genetic-kinship 0.2.0`.
 
 ## Try a family without a network
 
