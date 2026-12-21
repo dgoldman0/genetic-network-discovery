@@ -52,6 +52,17 @@ class Reporting(unittest.TestCase):
         with self.assertRaises(ValueError):
             assess(dict(all=best, tv=fit(a=(0, 0), c=(1, 1))))
 
+    def test_omission_identifies_the_alternative_even_when_the_leader_survives(self):
+        sample = fit(a=(1.25, 1.5), b=(0, 0), c=(-4, -4))
+        view = describe(sample)
+        self.assertEqual(view.retained, ("a",))
+        self.assertEqual(view.changed_leaders, ())
+        self.assertEqual(view.changed_retained, (1, 2))
+        self.assertEqual([c.gap for c in view.changes], [1.5, 1.25])
+        for change in view.changes:
+            self.assertEqual(change.leaders, ("a",))
+            self.assertEqual(change.retained, ("a", "b"))
+
     def test_missing_comparisons(self):
         for sample, status in ((fit(a=(1, 2)), "one_candidate"),
                                (fit(a=(5,), b=(0,)), "sensitivity_unavailable")):

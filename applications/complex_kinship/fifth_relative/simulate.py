@@ -80,7 +80,7 @@ def measure(comparison, routes, data, truth, draw, mask):
                       changed_retained=",".join(map(str, view.changed_retained)) or "none",
                       review=report.status, preference=report.preference or "none",
                       different_leaders={True: "yes", False: "no", None: "NA"}[report.different_leaders])
-        yield record
+        yield record, view.changes
 
 
 def run(out, reverse):
@@ -94,14 +94,24 @@ def run(out, reverse):
     cases = [(truth, i) for truth in TRUTH for i in range(DRAWS)]
     if reverse:
         cases.reverse()
-    rows = []
+    rows, omissions = [], []
     for truth, draw in cases:
         for mask, samples in observations(data, truth, draw):
             for comp, sample in zip(comparisons, samples, strict=True):
-                for row in measure(comp, routes, sample, truth, draw, mask):
+                for row, changes in measure(comp, routes, sample, truth, draw, mask):
                     match_original(row, base[truth, draw, mask, row["markers"]], routes)
                     rows.append(row)
-    rows.sort(key=lambda r: (r["truth"], r["draw"], -r["mask"], r["markers"], r["people"]))
+                    for change in changes:
+                        omissions.append(dict(truth=truth, draw=draw, mask=mask, markers=row["markers"],
+                                              people=row["people"], omit=change.chromosome,
+                                              best=",".join(change.leaders), retained=",".join(change.retained),
+                                              gap=repr(change.gap)))
+
+    def order(r):
+        return r["truth"], r["draw"], -r["mask"], r["markers"], r["people"], r.get("omit", 0)
+
+    rows.sort(key=order)
+    omissions.sort(key=order)
     summaries = outcomes(rows)
     out.mkdir(parents=True)
     save(out/"inputs.tsv", list(inputs()))
@@ -112,6 +122,7 @@ def run(out, reverse):
     save(out/"models.tsv", [dict(name=h.name, bd=role, four=format_edges(h), five=format_edges(g))
                             for h, g, role in models])
     save(out/"fits.tsv", rows)
+    save(out/"omissions.tsv", omissions)
     for name, table in summaries.items():
         save(out/(name+".tsv"), table)
     print(f"{len(cases)} families, {len(rows)} fits, {len(routes)} histories per fit")

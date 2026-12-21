@@ -8,6 +8,16 @@ from ..inference import winners
 
 
 @dataclass(frozen=True)
+class Omission:
+    """A change in rank or plausible histories when a chromosome is left out."""
+
+    chromosome: int
+    leaders: tuple[str, ...]
+    retained: tuple[str, ...]
+    gap: float
+
+
+@dataclass(frozen=True)
 class Selection:
     """One marker selection. Changes list the chromosomes whose omission matters."""
 
@@ -16,8 +26,15 @@ class Selection:
     retained: tuple[str, ...]
     gap: float | None
     tested: tuple[int, ...]
-    changed_leaders: tuple[int, ...]
-    changed_retained: tuple[int, ...]
+    changes: tuple[Omission, ...]
+
+    @property
+    def changed_leaders(self):
+        return tuple(c.chromosome for c in self.changes if c.leaders != self.leaders)
+
+    @property
+    def changed_retained(self):
+        return tuple(c.chromosome for c in self.changes if c.retained != self.retained)
 
 
 @dataclass(frozen=True)
@@ -36,7 +53,7 @@ def describe(fit):
     """Distinguish a unique rank from a single history within the review margin."""
     scores = fit.scores()
     if not scores:
-        return Selection("insufficient_data", (), (), None, (), (), ())
+        return Selection("insufficient_data", (), (), None, (), ())
     if not all(isfinite(score) for score in scores.values()):
         raise ValueError("Nonfinite pedigree score")
     ordered = sorted(scores.values(), reverse=True)
@@ -52,15 +69,14 @@ def describe(fit):
         status = "single_preference"
 
     tested = tuple(fit.chromosomes) if len(fit.chromosomes) > 1 and gap is not None else ()
-    changed_leaders, changed_retained = [], []
+    changes = []
     for chromosome in tested:
         reduced = fit.scores(omit=chromosome)
-        if winners(reduced) != leaders:
-            changed_leaders.append(chromosome)
-        if winners(reduced, MARGIN) != retained:
-            changed_retained.append(chromosome)
-    return Selection(status, tuple(leaders), tuple(retained), gap, tested,
-                     tuple(changed_leaders), tuple(changed_retained))
+        first, close = winners(reduced), winners(reduced, MARGIN)
+        if first != leaders or close != retained:
+            high, second = sorted(reduced.values(), reverse=True)[:2]
+            changes.append(Omission(chromosome, tuple(first), tuple(close), high - second))
+    return Selection(status, tuple(leaders), tuple(retained), gap, tested, tuple(changes))
 
 
 def assess(fits):

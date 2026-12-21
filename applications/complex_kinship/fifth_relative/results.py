@@ -16,7 +16,8 @@ from analysis import (DRAWS, EXTRA, MARGIN, MASKS, MODES, SEED, TRUTH, contrast,
 DESIGN = "6cdc7915128fe33c341e2cbce030e2121e0da985"
 PARENT = "44732019229b42f7d8fc8c98cfe227a103486125"
 VIEWS = (4, 5)
-TABLES = ("inputs", "environment", "models", "fits", "summary", "decisions", "changes", "reviews")
+TABLES = ("inputs", "environment", "models", "fits", "summary", "decisions", "changes", "reviews",
+          "omissions")
 REVIEWS = ("stable_preference", "ambiguous", "marker_disagreement", "chromosome_sensitive",
            "sensitivity_unavailable", "insufficient_data")
 

@@ -71,6 +71,27 @@ def verify_review(a, b):
               (status, different, preference), "Inconsistent combined review")
 
 
+def verify_omissions(records, by_key, routes):
+    expected = {}
+    for pair, fit in by_key.items():
+        for field, when_changed in (("best", "changed_leaders"), ("retained", "changed_retained")):
+            if fit[when_changed] != "none":
+                for c in fit[when_changed].split(","):
+                    expected.setdefault((pair, int(c)), set()).add(field)
+    for r in records:
+        pair = key(r), int(r["people"])
+        changes = expected.pop((pair, int(r["omit"])))
+        original = by_key[pair]
+        check(changes == {k for k in ("best", "retained") if r[k] != original[k]}, "Omission changes")
+        leaders, retained = (r[k].split(",") for k in ("best", "retained"))
+        gap = float(r["gap"])
+        check(0 <= gap and isfinite(gap) and set(leaders) <= set(retained) <= routes.keys()
+              and leaders == sorted(set(leaders)) and retained == sorted(set(retained))
+              and (len(leaders) > 1) == (gap <= .00001)
+              and (len(retained) > 1) == (gap <= MARGIN), "Omission ranking")
+    check(not expected, "Missing changed omission")
+
+
 def verify(folder, replay=None):
     def rows(name):
         return read(folder/(name+".tsv"))
@@ -92,12 +113,14 @@ def verify(folder, replay=None):
         verify_row(r, routes)
     for truth, draw, mask, people in product(TRUTH, range(DRAWS), MASKS, VIEWS):
         verify_review(*(by_key[(truth, draw, mask, mode), people] for mode in MODES))
+    omissions = rows("omissions")
+    verify_omissions(omissions, by_key, routes)
     for name, table in outcomes(fits).items():
         check(rows(name) == formatted(table), name)
     if folder.resolve() == (HERE/"outputs").resolve():
         check(manifest(folder) == (HERE/"checksums.sha256").read_text(), "Output digests")
     print(f"Verified {len(fits)//2} pairs of fits, {len(routes)} histories, scores against the archive,"
-          " marker selections, uncertainty and paired counts.")
+          f" marker selections, uncertainty, {len(omissions)} changed omissions and paired counts.")
     if replay is not None:
         check(manifest(folder) == manifest(replay), "Tables differ on replay")
         print(f"All {len(TABLES)} tables agree byte for byte.")
