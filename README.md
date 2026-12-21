@@ -138,7 +138,10 @@ uses synthetic calls and needs no panel.
 A [synthetic pilot](applications/complex_kinship/README.md) tests an
 experimental Python interface for comparing explicit pedigrees. It asks
 whether observations from four people can reveal a second line of descent
-and distinguish how the two fathers were related.
+and distinguish how the two fathers were related. A [paired test with a
+fifth relative](applications/complex_kinship/fifth_relative/README.md)
+shows how to [report competing histories](genetic_kinship/README.md#read-an-uncertain-comparison)
+when a ranking depends on marker choice or a particular chromosome.
 
 ## Verify
 

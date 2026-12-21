@@ -185,6 +185,7 @@ dictionary above.
 
 ```python
 from genetic_kinship.experimental import Comparison, Pedigree
+from genetic_kinship.reporting import assess
 
 people = tuple("ABCD")
 links = (("B", "A"), ("B", "C"), ("U", "A"), ("D", "C"))
@@ -194,8 +195,12 @@ comparison = Comparison(people, [
     Pedigree("brothers", links + shared),
 ])
 fits, audit = comparison.fit(dict(data, people=people, marker_stage="unspaced"))
-for selection, fit in fits.items():
-    print(selection, fit.status, fit.scores(), fit.retained)
+report = assess(fits)
+print(report.status, report.preference, report.decision)
+for view in (report.all, report.tv):
+    print(view.status, view.leaders, view.retained, view.gap)
+    for change in view.changes:
+        print(change.chromosome, change.leaders, change.retained, change.gap)
 ```
 
 Supply the people in call-column order. Each history uses one joint
@@ -214,6 +219,43 @@ observation order. The caller chooses hypotheses and checks identities,
 roles and dates. The [synthetic pilot](../applications/complex_kinship/README.md)
 illustrates how several histories can remain plausible. This interface
 is separate from both commands.
+
+### Read an uncertain comparison
+
+Pass both fits from the same comparison to `assess`. The example above
+returns `ambiguous`. Both selections rank the unrelated fathers first
+and keep the brothers within the review margin. The combined
+`preference` is `None`. Each selection reports the leaders within
+0.00001 natural log units, all candidates within two units of the best,
+and the gap from first to second. With fewer than two scores the gap
+is `None`. A tie, close alternatives and a single retained candidate
+have separate labels. The individual scores remain available through
+`fits["all"].scores()` and `fits["tv"].scores()`.
+
+| Combined status | Interpretation |
+|---|---|
+| `insufficient_data` | A selection lacks scores. Inspect the other selection separately. |
+| `one_candidate` | Only one history was supplied. |
+| `marker_disagreement` | The two sets within the margin have no history in common. |
+| `ambiguous` | The sets overlap and at least one retains several histories. |
+| `sensitivity_unavailable` | A selection covers only one observed chromosome. |
+| `chromosome_sensitive` | Both selections favor the same single history, but dropping a chromosome changes that result. |
+| `stable_preference` | Only one history remains in both selections, and it stays the sole choice after every tested omission. |
+
+Only the last status names a preference. Each selection lists the
+chromosomes tested in `tested` and the omissions that change its leaders
+or retained histories in `changed_leaders` and `changed_retained`.
+Each entry in `changes` gives the omitted chromosome, the new leaders,
+the retained histories and the new gap. A competing history can enter
+the margin while the first choice stays the same. The combined report's
+`different_leaders` flag records a ranking change between marker selections
+even when the retained sets overlap. Omissions subtract the chromosome's
+score contributions.
+
+The two selections overlap, and agreement cannot establish a probability
+that a history is true. All outcomes stay `review_only`. The
+[fifth-relative experiment](../applications/complex_kinship/fifth_relative/README.md)
+measures the consequences of this rule on simulated families.
 
 ### Tests
 

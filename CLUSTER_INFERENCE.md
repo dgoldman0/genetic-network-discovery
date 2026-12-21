@@ -6,8 +6,11 @@ parent–child paths of up to six people. An experimental Python interface
 also compares small pedigrees with shared ancestors specified in advance.
 In a [four-person simulation](applications/complex_kinship/README.md), the
 fit detected a second line of descent more reliably than it identified
-how the two fathers were related. Searching a cluster for pedigrees and
-jointly estimating dates remain open problems. The [panel format](FORMAT.md),
+how the two fathers were related. Adding [the mother of one father](applications/complex_kinship/fifth_relative/README.md)
+helped distinguish the histories when her identity was known. Sparse
+observations often left alternatives open. Searching a cluster for
+pedigrees and jointly estimating dates remain open problems.
+The [panel format](FORMAT.md),
 SQLite register, queues and read-only [pedigree commands](PEDIGREES.md)
 are unchanged.
 

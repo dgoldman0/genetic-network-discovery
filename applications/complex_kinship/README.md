@@ -115,8 +115,13 @@ would be unrelated to A under the stated assumptions. The probabilities
 that a random copy from A and one from H trace to the same founder
 copy at a marker are **1/8, 1/16 and zero**, respectively. These are
 exact expectations under the stated pedigrees. Different copies can
-carry the same allele. We have no sample of H in this experiment and
-have yet to measure how often a five-person fit would resolve the choice.
+carry the same allele.
+
+A [paired follow-up](fifth_relative/README.md) added simulated calls
+from H to the original families. With 90% retention and all markers,
+the brothers history went from the sole answer in none of 32 families
+to the sole answer in all 32. In 21 families the preference also
+survived the transversion check and every chromosome omission.
 
 ## Reproduction
 

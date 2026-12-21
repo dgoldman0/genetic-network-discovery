@@ -1,0 +1,5 @@
+people	test	positives	positive_n	minimum	controls	false	control_n	maximum	missing	outcome
+4	extra_path	32	32	24	half,full	0	64	3	0	pass
+4	identify_brothers	0	32	24	son,father	0	64	3	0	fail
+5	extra_path	32	32	24	half,full	0	64	3	0	pass
+5	identify_brothers	32	32	24	son,father	0	64	3	0	pass
