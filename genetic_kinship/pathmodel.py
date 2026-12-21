@@ -76,11 +76,16 @@ def paths(n):
     return tuple(result)
 
 
+def active_meioses(h):
+    """A founder supplying only one gamete has exchangeable chromosome copies."""
+    parents = dict(h.pedigree)
+    return [(p, x) for x, pp in h.pedigree for p in pp
+            if parents[p] or sum(p in q for q in parents.values()) > 1]
+
+
 def states(h,n):
     """Every sampled chromosome carries a founder ID in each inheritance state."""
-    parents = dict(h.pedigree)
-    active = [(p,x) for x,pp in h.pedigree for p in pp
-              if parents[p] or sum(p in q for q in parents.values())>1]
+    active = active_meioses(h)
     state = np.arange(1<<len(active))
     copies = {}
     for x,pp in h.pedigree:
@@ -112,9 +117,9 @@ def code(x):
 
 
 class Kernel:
-    def __init__(self,n):
+    def __init__(self, n, *, histories=None):
         self.n = n
-        self.paths = paths(n)
+        self.paths = paths(n) if histories is None else tuple(histories)
         blocks = [states(h,n) for h in self.paths]
         self.start = np.cumsum([0]+list(map(len,blocks)),dtype=np.int32)
         copies = np.concatenate(blocks)

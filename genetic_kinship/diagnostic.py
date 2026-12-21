@@ -18,9 +18,10 @@ def windows(size, start):
             yield n, left
 
 
-def likelihoods(fn, data, calls, idx):
+def likelihoods(fn, data, calls, idx, *, kernel=None):
     """Tabulate only 24 frequency pairs at a time, then recurse in genomic order."""
-    kernel = model.kernel(calls.shape[1])
+    if kernel is None:
+        kernel = model.kernel(calls.shape[1])
     chrom = np.ascontiguousarray(data["chrom"][idx], np.int32)
     switches = transitions(chrom, data["cm"][idx])
     obs = calls[idx]
