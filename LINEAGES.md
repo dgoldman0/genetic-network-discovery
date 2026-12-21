@@ -3,6 +3,8 @@
 The [lineage search guide](LINEAGE_SEARCH.md) describes the implementation
 in Discovery 0.8.0, its evidence format and a worked example with two panels.
 The original brief below records the design and acceptance checks.
+A [proposed follow-up](#proposed-validation-after-registry-integration)
+uses a published family to test the benefit of comparing branches.
 
 ## Implementation brief
 
@@ -101,3 +103,26 @@ separate from autosomal scores until there is a calibrated joint model.
   [the contribution checks](CONTRIBUTING.md) for any numerical or adapter
   changes. Document the supported commands, remaining limits and evidence
   format before describing the feature as available.
+
+## Proposed validation after registry integration
+
+After the next full registry update and integration, consider testing how
+many paternal and maternal leads a reviewed branch tree adds to an exact
+label search. Discovery 0.8.0 already accepts [versioned trees](LINEAGE_SEARCH.md#prepare-lineage-evidence).
+The potential gain is finding people across sites and centuries whose
+samples resolve the same lineage to different depths.
+
+The [published Zaflah pedigree](https://doi.org/10.1038/s41559-024-02322-x)
+on Soqotra provides a positive control. [AADR v66.p1](https://doi.org/10.7910/DVN/FFIDCW)
+reports J-FT263689 for the grandfather I20694, J-M205 for his son I20695
+and J-Y45546 for his grandson I20691. Exact labels miss both father–son
+pairs. In a preliminary comparison using the [Yleaf tree](https://github.com/genid/Yleaf/blob/eaf7b30fd50ec015360f2e0d64b23be7e0929d2f/yleaf/data/hg_prediction_tables/tree.json),
+J-FT263689 falls within J-Y45546, which falls within J-M205. All three
+pairwise comparisons were compatible.
+
+Check that mapping against the archive's YFull 12.03 assignments and
+review the underlying markers for missing or contradictory calls. Compare
+the two searches on the same people, including controls on separate
+branches under one broad label. Count additional leads separately from
+confirmed relationships. A shared branch alone cannot date a common
+ancestor or establish a migration route.
