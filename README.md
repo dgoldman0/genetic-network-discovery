@@ -12,7 +12,7 @@ test an assumed parent–child path or use it with Discovery to check a
 panel and compare trio histories. Discovery alone needs only the Python
 standard library.
 
-## Install Discovery 0.7.0 and Genetic Kinship 0.2.0
+## Install Discovery 0.8.0 and Genetic Kinship 0.2.0
 
 The [combined release](RELEASE.md) supplies both wheels, their source
 distributions and the public examples. From a source checkout, choose
@@ -20,12 +20,12 @@ one installation in a fresh Python environment.
 
 | Purpose | Command |
 |---|---|
-| Network search and dated comparisons | `python3 -m pip install .` |
+| Network search, dated comparisons and lineage review | `python3 -m pip install .` |
 | Numerical family models alone | `python3 -m pip install ./genetic_kinship` |
 | Both packages with the network adapter | `python3 -m pip install '.[kinship]' ./genetic_kinship` |
 
 Kinship needs Linux, NumPy and a C++17 compiler named `g++`. The installed
-commands are `genetic-network`, `genetic-network-pedigrees` and
+commands are `genetic-network`, `genetic-network-pedigrees`, `genetic-network-lineages` and
 `genetic-kinship`. Each accepts `--version`. Existing schema 1 panels and
 registers keep their original bindings. The [backward search comparison](https://github.com/dgoldman0/adna-cross-site-kinship/tree/4f9a783bc6b0436f9ee9f1be7d7a84d3b447c447/19_backward_snowball)
 supports keeping placement priorities unchanged.
@@ -146,7 +146,7 @@ The [three-person search](PEDIGREES.md) lists pairs connected through a chosen p
 
 ## Search Y and mitochondrial lineages
 
-The [lineage search](LINEAGE_SEARCH.md) in this checkout compares a person's
+The [lineage search](LINEAGE_SEARCH.md) in Discovery 0.8.0 compares a person's
 reported branches directly with others in the panel. It works even when
 neither person has a measured segment. In this synthetic example, participant
 P shares a Y branch with A and D. The tree records D's older name for the branch.
@@ -160,8 +160,8 @@ python3 -B -m genetic_network.lineages "$d/east.jsonl" "$d/east-calls.jsonl" \
 The separate evidence file preserves each source and its resolution. A
 [trio review](LINEAGE_SEARCH.md#test-a-family) shows which family histories
 require transmission along a particular line. Shared labels alone give
-no relationship degree or date. Install from this checkout to get
-`genetic-network-lineages`. The original 0.7.0 archive predates this command.
+no relationship degree or date. The installed `genetic-network-lineages`
+command accepts the same arguments.
 
 ## Fit a family to marker observations
 

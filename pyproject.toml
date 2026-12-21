@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "genetic-network-discovery"
-version = "0.7.0"
+version = "0.8.0"
 description = "Evidence-guided discovery and interval-specific placement on dated genetic networks"
 readme = "README.md"
 license = "MIT"

@@ -1,10 +1,14 @@
-# Genetic Network Discovery 0.7.0 with Genetic Kinship 0.2.0
+# Genetic Network Discovery 0.8.0 with Genetic Kinship 0.2.0
 
-This release brings the network search and the family calculations together
-in one download. Discovery finds comparisons to investigate. Kinship can
-then use a panel and separately prepared marker observations to compare
-inheritance histories. The same numerical package also works independently
-when a researcher supplies the ordering of relatives.
+Discovery 0.8.0 adds a read-only search for Y and mitochondrial lineages.
+It can find people who share a reported branch even when neither has a
+measured autosomal segment. A separate trio review shows which family
+histories require a particular line of transmission. A shared branch
+alone gives no relationship degree or date of common ancestry.
+
+Genetic Kinship stays at 0.2.0. The bundled build updates its optional
+Discovery dependency, installation guidance and missing-dependency message.
+Its numerical code and family scores are unchanged.
 
 ## Install the toolkit
 
@@ -20,11 +24,12 @@ local wheels in a new environment.
 sha256sum -c SHA256SUMS
 python3 -m venv .venv
 . .venv/bin/activate
-python3 -m pip install packages/genetic_network_discovery-0.7.0-py3-none-any.whl \
+python3 -m pip install packages/genetic_network_discovery-0.8.0-py3-none-any.whl \
     packages/genetic_kinship-0.2.0-py3-none-any.whl
 python3 -m pip check
 genetic-network --version
 genetic-network-pedigrees --version
+genetic-network-lineages --version
 genetic-kinship --version
 ```
 
@@ -36,12 +41,39 @@ command. The archive ships the two project distributions. It leaves the
 choice of NumPy binary to the installation environment.
 
 For a source checkout, run `python3 -m pip install '.[kinship]' ./genetic_kinship`
-at the repository root. With both packages available on a local package
-index, either `genetic-network-discovery[kinship]==0.7.0` or
-`genetic-kinship[network]==0.2.0` selects both components. The Kinship
-network adapter also accepts Discovery 0.6.
+at the repository root. The optional `network` dependency in this Kinship
+build accepts Discovery 0.6, 0.7 and 0.8. The Kinship wheel in the earlier
+0.7.0 archive has the same filename and excludes Discovery 0.8 from
+that dependency. Use the wheels from this archive together in a fresh
+environment. The checksums distinguish the builds.
 
-## Try the installed commands
+## Try the lineage search
+
+From the extracted archive directory, run the following synthetic examples
+with Discovery alone or with both packages installed.
+
+```sh
+d=source/examples/lineages
+genetic-network-lineages "$d/east.jsonl" "$d/east-calls.jsonl" \
+    --start P --backward --out paternal
+genetic-network-lineages "$d/west.jsonl" "$d/west-calls.jsonl" \
+    --trio A B C --evidence "$d/west-family.jsonl" --out family
+```
+
+In `paternal/groups.tsv`, A and D share participant P's Y branch.
+The supplied tree identifies D's older branch name as an alias.
+In the family example, sons A and C share their mother's mitochondrial
+branch under either sibling history. Their different Y branches challenge
+the shared-father history. The maternal half-sibling history remains open.
+See `family/models.tsv` for the alternatives and `family/transmissions.tsv`
+for each pair's evidence.
+
+The guide in `source/LINEAGE_SEARCH.md` describes the Python interface,
+observation format, reviewed trees, identity holds and two-panel example.
+The new command reads a separate file bound to the panel digest and keeps
+the sources of each observation visible across merges.
+
+## Search a network and compare family histories
 
 From the extracted archive, run two searches on the public Erfurt and
 Tàrrega panel. The first previews placement from one participant. The
@@ -61,22 +93,12 @@ network” in `source/genetic_kinship/README.md`. For a panel-bound fit,
 `genetic-kinship network` checks the panel digest, sample order, assays
 and identity holds against the supplied observations and family records.
 
-## What changed
-
-* **Installation.** The new Discovery `kinship` extra brings in the
-  numerical package. The Kinship `network` extra supports both Discovery
-  0.6 and 0.7. All three installed commands report their version.
-* **Family review.** The numerical package fits three to six observed
-  people. It selects transversions before spacing them independently
-  of the all-marker comparison. The network adapter can compare 70
-  three-person histories and check a reviewed parent–child path.
-* **Experimental Python interface.** `genetic_kinship.experimental.Comparison`
-  compares explicit histories, including repeated ancestors.
-  `genetic_kinship.reporting.assess` shows alternatives within two natural
-  log units, disagreements between marker selections and changes after
-  omitting individual chromosomes. Only a single stable history receives
-  a preference. Every result remains for review. The four- and five-person
-  experiments in `source/applications/complex_kinship/` use simulated DNA.
+Kinship fits ordered autosomal observations from three to six people.
+The network adapter can compare 70 three-person histories and check a
+reviewed parent–child path. The lineage review uses those same trio
+templates and reports its findings separately from autosomal scores.
+The experimental four- and five-person comparisons in
+`source/applications/complex_kinship/` use simulated DNA.
 
 ## Compatibility and evidence
 

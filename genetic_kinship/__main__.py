@@ -102,7 +102,8 @@ def main(argv=None):
         except ModuleNotFoundError as exc:
             if (exc.name or "").partition(".")[0] != "genetic_network":
                 raise
-            parser.error("The network command requires genetic-network-discovery 0.6 or 0.7")
+            parser.error("The network command requires genetic-network-discovery. "
+                         "Install genetic-kinship[network] to include it.")
     try:
         ids = args.path or args.trio
         start = path_start(ids, args.trio)

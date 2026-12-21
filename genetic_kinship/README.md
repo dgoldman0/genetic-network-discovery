@@ -8,7 +8,7 @@ help distinguish these alternatives. The path calculation shows how the
 answers change as relatives enter the fit.
 
 The package runs on its own. Its optional network command uses Genetic
-Network Discovery 0.6 or 0.7 to check a panel, evaluate roles and dates, and
+Network Discovery 0.6, 0.7 or 0.8 to check a panel, evaluate roles and dates, and
 compare a wider set of three-person histories. Both commands produce reports
 for review. Neither changes a network, updates a register or issues work.
 
