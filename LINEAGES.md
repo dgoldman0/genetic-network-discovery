@@ -8,6 +8,23 @@ uses a published family to test the benefit of comparing branches.
 The source checkout adds [optional projection onto a comparison tree](LINEAGE_SEARCH.md#compare-names-on-another-reference-tree)
 for that test. The original archive records remain available in each search.
 
+## Five-panel comparison
+
+In the [public study of 763 historical people](https://github.com/dgoldman0/adna-cross-site-kinship/tree/9d4da187c0dc27063af6bd76316fdc3636d525d5/21_lineage_branches),
+exact Y labels missed both documented father–son pairs at Zaflah.
+Comparing broader and narrower labels along one branch recovered both.
+A mitochondrial search from a daughter on Guam found eight people by
+exact label and 79 by branch, including her mother. Across the five
+panels, the number of distinct pairs matching in either system rose
+from 3,495 to 7,785.
+
+Use these results to find comparisons worth examining. Only 12 of
+the 4,290 additional pairs already had measured autosomal segments in
+the registry. Marker coverage varied even within the known family.
+The [search and reproduction guide](https://github.com/dgoldman0/adna-cross-site-kinship/blob/9d4da187c0dc27063af6bd76316fdc3636d525d5/21_lineage_branches/REPRODUCE.md)
+describes the alternative reference trees, the two search modes and
+the separate read check. The projection leaves all source calls intact.
+
 ## Implementation brief
 
 A researcher should be able to start with a person, discover others with
