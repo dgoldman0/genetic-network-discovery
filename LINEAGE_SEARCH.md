@@ -215,6 +215,56 @@ search. A union file may add holds and trees. All observations enter
 through the source mappings. Reissue any optional pedigree and date
 files for the union digest.
 
+## Compare names on another reference tree
+
+Use `--projection FILE` when a study has reviewed a set of archive labels
+against a particular reference. For example, a father's reported Y label
+might name a broad branch while his son's names a narrower branch on the
+same line. The comparison can show that the assignments are compatible.
+It leaves the father's finer assignment open. A comparison on another
+tree is a sensitivity analysis. The study must check source versions,
+marker definitions, downstream exclusions and coverage.
+
+A projection is an optional UTF-8 JSON Lines file. Create its header from
+the actual panel and the reconciled observations, including all mapped
+sources for a union. In Python, after loading `panel`, `calls` and
+`sources` as in the [Python interface](#python-interface), use the following
+pattern. For a single source set `sources = None`.
+
+```python
+from genetic_network.lineages.evidence import Evidence
+from genetic_network.lineages.projection import projection_header
+
+evidence = Evidence(panel, calls, sources)
+header = projection_header(panel, evidence)
+```
+
+The header has `kind` equal to `projection`, integer `schema` 1, the panel
+`release` and `observations_sha256` over the canonical JSON object of
+reconciled observations indexed by key. Each reference needs two more rows.
+
+* Supply a [tree record](#prepare-lineage-evidence) with an empty `aliases`
+  object. Use a distinct name or version for the comparison reference.
+* Supply a `project` record with `kind`, `system`, `tree`, `version` and
+  `observations`. This last field maps each reviewed observation key
+  to its exact original branch name. The name must be a node in the supplied
+  tree. A key belongs in at most one mapping.
+
+Only unflagged, reported archive observations are eligible. A projection
+cannot replace a supplied source tree or combine different original tree
+versions under one reference. Calls with an unspecified original tree
+can be compared together if the study reviews their nomenclature. Leave
+uncertain names out. No spelling normalization or prefix rule applies.
+
+Discovery uses the reference when both observations have a mapping to
+that same tree. Other comparisons retain the original rules. With
+`--labels-only`, Discovery checks the projection and compares literal
+text. The original calls remain in `observations.tsv`. The optional
+`projection.tsv` identifies mapped observations in the query, and
+`references.tsv` gives the tree sources. The summary records the
+projection digest. An unresolved difference between reported branches
+cannot challenge a pedigree as a supported conflict.
+
 ## Python interface
 
 ```python
@@ -240,3 +290,5 @@ rows and a column order. A null order uses the first row's keys.
 The Python call writes no files. Use `genetic_network.workflow.export`
 with the tables and a new directory path to write the same report as
 the command line.
+
+For a reviewed reference comparison, pass `projection=read(path)` to `report`.

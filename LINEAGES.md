@@ -3,8 +3,10 @@
 The [lineage search guide](LINEAGE_SEARCH.md) describes the implementation
 in Discovery 0.8.0, its evidence format and a worked example with two panels.
 The original brief below records the design and acceptance checks.
-A [proposed follow-up](#proposed-validation-after-registry-integration)
+The [validation design](#proposed-validation-after-registry-integration)
 uses a published family to test the benefit of comparing branches.
+The source checkout adds [optional projection onto a comparison tree](LINEAGE_SEARCH.md#compare-names-on-another-reference-tree)
+for that test. The original archive records remain available in each search.
 
 ## Implementation brief
 

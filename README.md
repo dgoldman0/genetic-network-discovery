@@ -163,6 +163,11 @@ require transmission along a particular line. Shared labels alone give
 no relationship degree or date. The installed `genetic-network-lineages`
 command accepts the same arguments.
 
+The source checkout also supports an [optional reference tree comparison](LINEAGE_SEARCH.md#compare-names-on-another-reference-tree).
+Pass `--projection FILE` to compare reviewed archive labels at different
+depths without changing the original observations. Omit the file to
+reproduce the original search.
+
 ## Fit a family to marker observations
 
 Install both packages from the repository root with

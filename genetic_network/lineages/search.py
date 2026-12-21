@@ -8,6 +8,7 @@ from ..pedigrees.search import Layer
 from ..reconsider import pair
 from .evidence import Evidence, POSITIVE, SYSTEMS, check_pair, compare, digest
 from .inheritance import assess
+from .projection import project
 
 COMPARISON = "a b system branch_a branch_b state shared same_label".split()
 KEYS = ["left", "right"]
@@ -70,7 +71,12 @@ def person_rows(panel, layer, times, audit, people):
 
 def comparison(evidence, left, right, labels_only):
     x, y = evidence.observations[left], evidence.observations[right]
-    state, shared = compare(x, y, evidence.trees, labels_only)
+    trees = evidence.trees
+    if not labels_only and left in evidence.projected and right in evidence.projected:
+        a, b = evidence.projected[left], evidence.projected[right]
+        if (a["tree"], a["version"]) == (b["tree"], b["version"]):
+            x, y, trees = a, b, evidence.projection_trees
+    state, shared = compare(x, y, trees, labels_only)
     return dict(a=x["person"], b=y["person"], system=x["system"], left=left, right=right,
                 branch_a=x["branch"], branch_b=y["branch"],
                 same_label=int(x["branch"] is not None and x["branch"] == y["branch"]),
@@ -121,7 +127,7 @@ def grouped(evidence, results):
     for row in results:
         if row["finding"] not in ("compatible", "label_only"):
             continue
-        anchor = evidence.observations[row["left"]]
+        anchor = evidence.projected.get(row["left"], evidence.observations[row["left"]])
         tree, version = ("", "") if row["state"] == "same_label" else (
             anchor["tree"], anchor["version"])
         groups[row["system"], tree, version, row["shared"]].add(row["b"])
@@ -156,11 +162,13 @@ def context(layer, pairs, blocked, eligible):
 
 
 def report(panel, lineages, *, start=None, trio=None, system=None, backward=False,
-           labels_only=False, sources=None, records=(), dates=(), hide=(), state=None):
+           labels_only=False, sources=None, records=(), dates=(), hide=(), state=None, projection=None):
     """Return tables for one direct search or historical trio, without issuing work."""
     require(system is None or system in SYSTEMS, "Unknown lineage system")
     systems = (system,) if system else SYSTEMS
     evidence = Evidence(panel, lineages, sources)
+    if projection is not None:
+        projection_hash = project(panel, evidence, projection)
     records, dates = list(records), list(dates)
     layer = Layer(panel, records, state)
     hidden = {check_pair(evidence.people, a, b) for a, b in hide}
@@ -189,6 +197,13 @@ def report(panel, lineages, *, start=None, trio=None, system=None, backward=Fals
         "groups": (groups, "system tree version shared count members".split()),
         "context": (context(layer, pairs, blocked, evidence.people), "a b kind evidence".split()),
     }
+    if projection is not None:
+        summary["projection_sha256"] = projection_hash
+        projected = [dict(key=r["key"], system=r["system"], branch=r["branch"],
+                          tree=evidence.projected[r["key"]]["tree"],
+                          version=evidence.projected[r["key"]]["version"])
+                     for r in observations if r["key"] in evidence.projected]
+        tables["projection"] = (projected, "key system branch tree version".split())
     if evidence.tree_rows or evidence.mappings:
         tables["references"] = (list(references(evidence)), None)
     if trio is not None:

@@ -193,6 +193,7 @@ class Evidence:
         self.calls = defaultdict(list)
         self.holds = set()
         self.trees, self.tree_rows = {}, {}
+        self.projected, self.projection_trees = {}, {}
         self.observations, self.origins = {}, defaultdict(dict)
         rows = unpack(panel, records)
         mappings = [r for r in rows if r["kind"] == "mapping"]

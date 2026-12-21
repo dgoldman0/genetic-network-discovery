@@ -22,6 +22,7 @@ def main():
     cli.add_argument("--system", choices=SYSTEMS, help="default: both systems")
     cli.add_argument("--backward", action="store_true", help="equal or earlier historical means only")
     cli.add_argument("--labels-only", action="store_true", help="compare reported text without tree inference")
+    cli.add_argument("--projection", type=Path, help="optional release-bound reference tree comparison")
     cli.add_argument("--source", nargs=3, action="append", default=[],
                      metavar=("NETWORK", "PANEL", "LINEAGES"), help="one input of a reviewed union")
     cli.add_argument("--evidence", type=Path, help="pedigree evidence including identity holds")
@@ -36,6 +37,7 @@ def main():
             require(name not in sources, "Repeated source panel")
             sources[name] = (Panel.read(panel), read(calls))
         tables = report(Panel.read(args.panel), read(args.lineages), start=args.start, trio=args.trio,
+                        projection=read(args.projection) if args.projection else None,
                         sources=sources, system=args.system, backward=args.backward,
                         labels_only=args.labels_only, records=read(args.evidence) if args.evidence else (),
                         dates=read_dates(args.dates), state=args.state, hide=args.hide)
