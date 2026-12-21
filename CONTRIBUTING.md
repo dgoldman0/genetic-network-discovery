@@ -8,6 +8,12 @@ Maintenance is best-effort. Independent forks and adaptations are welcome under 
 - **Separate domain applications:** Keep study-specific panels, provenance tables, and replay fixtures under `applications/<name>/` rather than hardcoding study identifiers, thresholds, or datasets into `genetic_network/`.
 - **Public data only:** Include only strictly public datasets cited by accession/DOI with SHA-256 provenance. Never commit personal or private genomes, local SQLite work registers (`work/`), or host-specific file paths.
 
+The separately installable [Genetic Kinship](genetic_kinship/README.md)
+package owns numerical pedigree fits, the C++ recursions and synthetic
+controls. Keep the network adapter in `genetic_kinship/network.py`. The
+numerical code must run without Discovery or a study checkout. Keep sample
+selection, archive decoding and empirical calibration in the measurement study.
+
 ## Schema and Compatibility
 
 - Follow [`FORMAT.md`](FORMAT.md) and [`PEDIGREES.md`](PEDIGREES.md) for JSONL panel records, optional pedigree evidence files, and read-only CLI behavior.
@@ -21,6 +27,19 @@ Run from the repository root with Python 3.10+:
 ```sh
 python3 -B verify.py
 ```
+
+For Kinship changes also run the numerical and interface tests with NumPy,
+g++ and both packages available from the checkout.
+
+```sh
+OPENBLAS_NUM_THREADS=1 python3 -B -m unittest discover -s genetic_kinship/tests
+```
+
+Check the two distributions separately with `python3 -m pip install .`
+and `python3 -m pip install ./genetic_kinship` in separate clean environments.
+The [standalone example](genetic_kinship/README.md#try-a-family-without-a-network)
+must work with only Kinship installed. For changes to the network adapter
+also check the combined installation.
 
 When changing imported application tables, also run the source-rebuilding check against the pinned study repository:
 

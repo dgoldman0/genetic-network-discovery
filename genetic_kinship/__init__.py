@@ -1,0 +1,24 @@
+"""Single-allele pedigree inference, independent of network search."""
+from tempfile import TemporaryDirectory
+
+
+def fit_trio(data, models=None):
+    """Return score rows and marker selection for three people.
+
+    By default both arms are assumed to be parent–child pairs. Supply named
+    histories with a parents() method to compare a different set of trios.
+    """
+    from .markers import trio_scores
+    from .model import engine
+    if models is None:
+        from .pathmodel import paths
+        models = paths(3)
+    with TemporaryDirectory() as tmp:
+        return trio_scores(engine(tmp), data, models)
+
+
+def fit_path(data, start=0):
+    """Return the three review tables for a parent–child path and target trio."""
+    from .diagnostic import path_tables
+    with TemporaryDirectory() as tmp:
+        return path_tables(tmp, data, start)

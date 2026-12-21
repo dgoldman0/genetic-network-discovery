@@ -1,0 +1,184 @@
+# Genetic Kinship
+
+Genetic Kinship compares possible inheritance histories using ordered autosomal
+observations from three to six people. With three people on two parent–child
+links, the two at the ends could be full siblings, half siblings, grandparent
+and grandchild, or the parents of the middle person. A fourth relative may
+help distinguish these alternatives. The path calculation shows how the
+answers change as relatives enter the fit.
+
+The package runs on its own. Its optional network command uses Genetic
+Network Discovery 0.6 to check a panel, evaluate family roles and dates, and
+compare a wider set of three-person histories. Both commands produce reports
+for review. Neither changes a network, updates a register or issues work.
+
+## Installation
+
+Use Python 3.10 or later on Linux with NumPy and a C++17 compiler named
+`g++`. The installer includes the C++ sources. Each fit compiles the
+required forward calculation in temporary storage. From the repository
+root, install the numerical package alone with
+
+```sh
+python3 -m pip install ./genetic_kinship
+```
+
+For both commands, install the two local packages together with
+
+```sh
+python3 -m pip install . ./genetic_kinship
+```
+
+Installing the repository root alone installs only Discovery, which uses the
+Python standard library. The commands below also work from the repository
+root when the dependencies are present. The installed `genetic-kinship`
+command is equivalent to `python3 -m genetic_kinship`.
+
+## Try a family without a network
+
+This synthetic example assumes a parent–child relationship between each
+adjacent pair in A–B–C–D. The question is how A and C could be related.
+The random calls demonstrate the interface only. Use a fresh directory.
+
+```sh
+python3 - <<'PY'
+import numpy as np
+
+people = list("ABCD")
+np.savez("family.npz", release="synthetic", people=people, assays=people,
+         marker_stage="unspaced", chrom=np.repeat([1, 2], 6),
+         cm=np.tile([0., .02, .06, .08, .14, .20], 2),
+         ones=np.full(12, 8), zeros=np.full(12, 9),
+         tv=np.tile([False, True, True, True, True, False], 2),
+         calls=np.random.default_rng(41).integers(0, 2, (12, 4)))
+PY
+OPENBLAS_NUM_THREADS=1 python3 -m genetic_kinship path --trio A B C \
+  --path A B C D --observations family.npz --out family-fit
+```
+
+Read `family-fit/path_assessment.tsv` to compare the leading relationships
+and close alternatives with and without D. For just three people omit
+`--path` and supply three columns of calls. For four to six people give the
+entire path in order, with the target trio consecutive in that same order.
+The program fits every contiguous window containing the trio. The assumed
+links have unknown directions. The operator is responsible for reviewing
+identities, links and any exclusions before using this mode. Its summary
+records that no network checks took place.
+
+## Use a Discovery panel
+
+Use the panel and optional family evidence for exactly one release. The
+network command masks the external relationship between the first and
+third people. Their DNA still contributes to the direct and joint fits.
+The example below assumes files prepared for the four named people.
+
+```sh
+OPENBLAS_NUM_THREADS=1 python3 -m genetic_kinship network panel.jsonl \
+  --evidence evidence.jsonl --trio A B C --path A B C D \
+  --observations measured.npz --out network-fit
+```
+
+The ordinary trio report compares Discovery's 70 histories. Omit
+`--path` to run only that report. The extra path comparison requires
+a reviewed `parent_child` arm for every consecutive pair. An identity
+hold on any pair blocks the path, including a hold between the masked
+endpoints. Reserved people, mismatched releases and assay substitutions
+also block the comparison. Check the roles, sex and date columns in
+`models.tsv` alongside the genetic preferences in `assessment.tsv`.
+The path diagnostic withholds directions, ages and sex. A preferred history
+can contradict the records.
+
+## Prepare observations
+
+Supply a NumPy archive loadable with `allow_pickle=False`. Each marker
+has one row in each observation array. The study supplying it checks allele orientation,
+quality, identity, duplicate positions, reference membership and the choice
+of evaluation chromosomes. Keep screening chromosomes out of the input
+when a protocol reserves them for selecting relatives.
+
+| Field | Value |
+|---|---|
+| `release` | Nonempty source identifier, equal to the canonical panel digest for the network command |
+| `people`, `assays` | Ordered arrays of strings, one entry per column of calls |
+| `marker_stage` | Scalar string `unspaced` |
+| `chrom`, `cm` | Integer autosomes 1–22 in order, with finite nondecreasing genetic positions in centimorgans within chromosome |
+| `bp` | Optional positive integer positions, strictly increasing within each chromosome |
+| `ones`, `zeros` | Integer allele counts in a reference excluding the tested families |
+| `calls` | Integer matrix with one sampled allele per person per marker, 0 or 1, and 2 for missing |
+| `tv` | Boolean transversion indicator |
+
+The selector requires two observed people, 14 outside calls and at least
+two of each outside allele. It spaces all eligible sites and eligible
+transversions independently at 0.05 centimorgans. Rebuild previously
+spaced inputs to recover omitted sites. For compatibility the network
+command warns on a missing stage and records it as `unspecified`. Neither
+command can restore observations absent from the supplied file.
+
+## Read the results
+
+* `summary.tsv` binds the input file digest to the target and the mode.
+  `path_markers.tsv` records the map sizes, overlap, score margins and
+  SHA-256 digests of the selected zero-based rows encoded as little-endian
+  signed 64-bit integers. Each map stays fixed across windows.
+* `path_assessment.tsv` uses the best history for each relationship.
+  The codes `full`, `half`, `grand` and `parents` identify full siblings,
+  half siblings, grandparent and grandchild, and parents of a common child.
+  Ties use 0.00001 natural log units. Alternatives within two units of
+  the best score remain visible. A person with no usable observations
+  in a window yields `insufficient_data`.
+* `path_histories.tsv` reports each history, its loss from the best fit
+  and scores by chromosome. `left` is the zero-based position of the
+  first of `n` people in the window. Within that window `0>1` means the
+  first person is a parent of the second. Indices at or above `n` denote
+  unsampled parents. Chromosomes without informative sites have value `NA`.
+* The network command also reports the two arms, masked candidate and
+  model constraints. In `scores.tsv`, `direct` uses the endpoints only,
+  `arms` assigns each position to at most one arm and `joint` uses all
+  three observations together. This trio selects its own positions with
+  the same outside reference, so its counts can differ from the path
+  diagnostic. `assessment.tsv` reports unconstrained and feasible winners.
+
+Each score is a natural log likelihood ratio relative to unrelated
+founders. The model integrates founder allele frequencies and missing
+calls, assumes a symmetric 0.5% observation error and resets inheritance
+at each chromosome. The two maps and nested windows reuse observations.
+Never sum their scores. The margin has no calibrated probability attached.
+Simple paths omit additional relationships among founders. Population
+structure, linked markers and a missing family structure can all affect
+the ranking. A first choice alone cannot confirm a relationship.
+
+## Python interface and tests
+
+`fit_path(data, start=0)` accepts the numeric arrays above in a dictionary
+and the zero-based start of the target trio. It returns a mapping from
+table names to pairs of rows and optional column names. `fit_trio(data)`
+takes exactly three columns, assumes the same two parent–child links and
+returns score rows and a marker audit. Pass a sequence of immutable,
+uniquely named trio histories as `models` to use other hypotheses. Each history
+provides `name` and a `parents()` mapping in parent-before-child order
+with roles A, B and C for the observed people. Both functions rely on
+the caller for identity and evidence checks.
+
+For example, to compare the path calculation and the three-person fit on
+the synthetic archive above, run the following in Python.
+
+```python
+import numpy as np
+from genetic_kinship import fit_path, fit_trio
+
+with np.load("family.npz", allow_pickle=False) as source:
+    data = {k: source[k] for k in ("chrom", "cm", "ones", "zeros", "calls", "tv")}
+tables = fit_path(data)
+assessments, _ = tables["path_assessment"]
+scores, audit = fit_trio(dict(data, calls=data["calls"][:, :3]))
+```
+
+The independent gene-drop simulators are `model.simulate` for trios and
+`pathmodel.simulate` for simple paths. From the repository root run
+
+```sh
+OPENBLAS_NUM_THREADS=1 python3 -B -m unittest discover -s genetic_kinship/tests
+```
+
+These checks use synthetic observations. The public Mödling measurements
+and calibration remain in [the originating study](https://github.com/dgoldman0/adna-cross-site-kinship/tree/cb9f3eeb30a7cbbe24beda6885eba7b9278627b7/18_joint_families/transversions/validation).

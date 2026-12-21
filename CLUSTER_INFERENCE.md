@@ -1,9 +1,11 @@
 # Proposed cluster-wide joint relationship and dating inference
 
-This design is unimplemented in Genetic Network Discovery. It leaves the
-[panel format](FORMAT.md), SQLite register, expansion and placement queues
-and read-only [pedigree commands](PEDIGREES.md) unchanged. The first test
-belongs in an offline measurement study.
+Cluster-wide inference remains a proposal. The separate [Genetic Kinship
+package](genetic_kinship/README.md) now fits supplied trios and simple
+parent–child paths of up to six people. It leaves the [panel format](FORMAT.md),
+SQLite register, queues and read-only [pedigree commands](PEDIGREES.md)
+unchanged. The calculations below extend beyond those fixed paths to
+searching complex pedigrees and jointly estimating dates.
 
 ## What can a group of relatives tell us?
 
@@ -52,8 +54,9 @@ The discovery library stays read-only and uses the Python 3.10+ standard
 library. A future command such as `python3 -m genetic_network.pedigrees PANEL
 --cluster ...` could read the panel, evidence and date overrides, shortlisting
 tables and score reports. The external measurement study would own the
-genotype or alignment data, ordered caches, joint likelihood calculations,
-reference populations and calibration simulations. It would return scores
+genotype or alignment data, ordered caches, reference populations and
+calibration protocol. It could use Genetic Kinship for the joint likelihood
+calculations and simulations within its supported models. It would return scores
 bound to the precise candidate pedigrees, observations and model version.
 A search without those returns can only nominate configurations for testing.
 

@@ -6,6 +6,12 @@ The first application starts with published comparisons from [Erfurt and Tàrreg
 
 The [current public network](applications/jewish/update/README.md) incorporates the completed historical surveys. The main release keeps the 12-centimorgan rule. The separate exploratory comparison tests shorter segments. The [initial panel](applications/jewish/outputs/panel.jsonl) and its original register remain available for replay.
 
+The [Genetic Kinship package](genetic_kinship/README.md) in this repository
+fits DNA observations from three to six people. Install it separately to
+test an assumed parent–child path or use it with Discovery to check a
+panel and compare trio histories. Discovery alone needs only the Python
+standard library.
+
 ## Run a search
 
 From the repository root, preview a six-comparison batch, a search from one historical person and a search from one modern participant.
@@ -119,6 +125,15 @@ python3 -B -m genetic_network.pedigrees applications/jewish/update/outputs/panel
 ## Test a connection through one person
 
 The [three-person search](PEDIGREES.md) lists pairs connected through a chosen person, searches for intermediaries between two people and tests which family configurations fit recorded roles and uncertain dates. A separate evidence file can preserve genome-wide leads with no measured segment. These searches leave every measured link and pending request unchanged.
+
+## Fit a family to marker observations
+
+Install both packages from the repository root with
+`python3 -m pip install . ./genetic_kinship`. The [network command](genetic_kinship/README.md#use-a-discovery-panel)
+takes the original panel, optional evidence and a separate file of ordered
+single-allele observations. It reports competing histories and checks
+recorded constraints without changing a link. The [standalone example](genetic_kinship/README.md#try-a-family-without-a-network)
+uses synthetic calls and needs no panel.
 
 ## Verify
 
