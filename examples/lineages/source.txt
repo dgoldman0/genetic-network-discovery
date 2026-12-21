@@ -1,0 +1,26 @@
+This is a synthetic register. All people, tree nodes and calls are invented.
+
+The West panel includes two sons A and C and their mother B. Both sons share
+their mother's mitochondrial branch. They have different well-supported Y
+branches. Only A and B have a measured autosomal interval. T has a reported
+mitochondrial label and no measured interval. The East panel includes an older
+person D and a public participant P. Neither has a measured interval.
+
+The Y tree called Example, version 1, has root Y0 and two children Y1 and Y2.
+An earlier name for Y1 was Old. The mitochondrial tree called Example,
+version 1, has root M0 and child M1. These trees serve only this example.
+
+Observation   Person   System   Branch   Support
+A-Y           A        Y        Y1       supported
+A-mt          A        mt       M1       supported
+B-mt          B        mt       M1       supported
+C-Y           C        Y        Y2       supported
+C-mt          C        mt       M1       supported
+T-mt          T        mt       M1       reported
+D-Y           D        Y        Old      supported
+P-Y           P        Y        Y1       reported
+
+The two panels use the same identifiers in their union. East and West
+refer to the same A, including the same original observation A-Y. Both
+panels retained its source identifier. The two assay inventories represent
+separate exports of that observation.

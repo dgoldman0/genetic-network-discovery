@@ -144,9 +144,24 @@ python3 -B -m genetic_network.pedigrees applications/jewish/update/outputs/panel
 
 The [three-person search](PEDIGREES.md) lists pairs connected through a chosen person, searches for intermediaries between two people and tests which family configurations fit recorded roles and uncertain dates. A separate evidence file can preserve genome-wide leads with no measured segment. These searches leave every measured link and pending request unchanged.
 
-The [implementation brief for Y and mitochondrial lineage searches](LINEAGES.md)
-proposes a separate way to find leads and check inheritance through specific
-parents. The current search uses measured segments and reviewed family evidence.
+## Search Y and mitochondrial lineages
+
+The [lineage search](LINEAGE_SEARCH.md) in this checkout compares a person's
+reported branches directly with others in the panel. It works even when
+neither person has a measured segment. In this synthetic example, participant
+P shares a Y branch with A and D. The tree records D's older name for the branch.
+
+```sh
+d=examples/lineages
+python3 -B -m genetic_network.lineages "$d/east.jsonl" "$d/east-calls.jsonl" \
+    --start P --backward --out work/paternal
+```
+
+The separate evidence file preserves each source and its resolution. A
+[trio review](LINEAGE_SEARCH.md#test-a-family) shows which family histories
+require transmission along a particular line. Shared labels alone give
+no relationship degree or date. Install from this checkout to get
+`genetic-network-lineages`. The original 0.7.0 archive predates this command.
 
 ## Fit a family to marker observations
 

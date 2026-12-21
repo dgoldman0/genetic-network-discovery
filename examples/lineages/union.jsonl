@@ -1,0 +1,8 @@
+{"build":"synthetic","kind":"panel","min_cm":4,"name":"Example union","schema":1}
+{"assay":"example","date":"unknown","id":"A","kind":"person","master_id":"example-A","mean_ce":1045,"networks":["east","west"],"reserved":false,"review":"none","root":true}
+{"assay":"example","date":"unknown","id":"B","kind":"person","master_id":"example-B","mean_ce":1020,"networks":["west"],"reserved":false,"review":"none","root":false}
+{"assay":"example","date":"unknown","id":"C","kind":"person","master_id":"example-C","mean_ce":1050,"networks":["west"],"reserved":false,"review":"none","root":false}
+{"assay":"example","date":"unknown","id":"D","kind":"person","master_id":"example-D","mean_ce":970,"networks":["east"],"reserved":false,"review":"none","root":false}
+{"assay":"example","date":"unknown","id":"T","kind":"person","master_id":"example-T","mean_ce":910,"networks":["west"],"reserved":false,"review":"none","root":false}
+{"id":"P","kind":"participant","network":"east"}
+{"a":"A","b":"B","kind":"link","network":"west","ref":"west/source.txt","span":[1,100,200,10,22]}

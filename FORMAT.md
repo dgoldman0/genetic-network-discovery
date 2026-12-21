@@ -17,6 +17,11 @@ Every interval is an array of chromosome number, first and last base pair, and s
 
 A profile can supply historical records alone for expansion. To enable modern placement, add public participant and entry records. The application owns its screening thresholds, source checksums and quality review. Keep completed measurements, unopened forecasts and candidate screens distinct.
 
+[Y and mitochondrial observations](LINEAGE_SEARCH.md#prepare-lineage-evidence)
+belong in a separate file bound to this digest. They supply no interval,
+proposal or measurement return. A merged panel needs a reviewed identity
+mapping for each contributing lineage file.
+
 ## Returning an independent measurement
 
 Use one JSON object per completed request, one line per object. The [archived integration fixture](applications/jewish/outputs/replay.jsonl) contains actual counts for a withheld example. The [replay](applications/jewish/replay.py) removes the fixture's `nominated` field and fills `request` from the just-issued task. Each real return supplies the following fields.

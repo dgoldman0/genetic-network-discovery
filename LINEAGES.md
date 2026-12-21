@@ -1,5 +1,9 @@
 # Searching Y and mitochondrial lineages
 
+The [lineage search guide](LINEAGE_SEARCH.md) describes the implementation
+in this checkout, its evidence format and a worked example with two panels.
+The original brief below records the design and acceptance checks.
+
 ## Implementation brief
 
 A researcher should be able to start with a person, discover others with

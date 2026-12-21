@@ -1,0 +1,6 @@
+{"build":"synthetic","kind":"panel","min_cm":4,"name":"Example west","schema":1}
+{"assay":"example","date":"unknown","id":"A","kind":"person","master_id":"example-A","mean_ce":1045,"reserved":false,"review":"none","root":true}
+{"assay":"example","date":"unknown","id":"B","kind":"person","master_id":"example-B","mean_ce":1020,"reserved":false,"review":"none","root":false}
+{"assay":"example","date":"unknown","id":"C","kind":"person","master_id":"example-C","mean_ce":1050,"reserved":false,"review":"none","root":false}
+{"assay":"example","date":"unknown","id":"T","kind":"person","master_id":"example-T","mean_ce":910,"reserved":false,"review":"none","root":false}
+{"a":"A","b":"B","kind":"link","ref":"source.txt","span":[1,100,200,10,22]}

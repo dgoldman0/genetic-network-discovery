@@ -1,0 +1,4 @@
+{"build":"synthetic","kind":"panel","min_cm":4,"name":"Example east","schema":1}
+{"assay":"example","date":"unknown","id":"A","kind":"person","master_id":"example-A","mean_ce":1045,"reserved":false,"review":"none","root":true}
+{"assay":"example","date":"unknown","id":"D","kind":"person","master_id":"example-D","mean_ce":970,"reserved":false,"review":"none","root":false}
+{"id":"P","kind":"participant"}

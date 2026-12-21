@@ -18,6 +18,7 @@ kinship = ["genetic-kinship>=0.2,<0.3"]
 [project.scripts]
 genetic-network = "genetic_network.__main__:main"
 genetic-network-pedigrees = "genetic_network.pedigrees.__main__:main"
+genetic-network-lineages = "genetic_network.lineages.__main__:main"
 
 [tool.setuptools]
-packages = ["genetic_network", "genetic_network.pedigrees"]
+packages = ["genetic_network", "genetic_network.pedigrees", "genetic_network.lineages"]

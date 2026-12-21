@@ -1,0 +1,5 @@
+{"early":1045,"kind":"birth","late":1045,"person":"A","release":"867fc3bdceec509873ffa5c2c5b869e7c39383074f5988f962d4fac6ce33b6a0","sex":"M","source":"synthetic birth register"}
+{"early":1020,"kind":"birth","late":1020,"person":"B","release":"867fc3bdceec509873ffa5c2c5b869e7c39383074f5988f962d4fac6ce33b6a0","sex":"F","source":"synthetic birth register"}
+{"early":1050,"kind":"birth","late":1050,"person":"C","release":"867fc3bdceec509873ffa5c2c5b869e7c39383074f5988f962d4fac6ce33b6a0","sex":"M","source":"synthetic birth register"}
+{"a":"B","b":"A","copy":"unknown","detection":null,"evidence":"parent_child","kind":"arm","markers":null,"parent":"B","release":"867fc3bdceec509873ffa5c2c5b869e7c39383074f5988f962d4fac6ce33b6a0","source":"source.txt"}
+{"a":"B","b":"C","copy":"unknown","detection":null,"evidence":"parent_child","kind":"arm","markers":null,"parent":"B","release":"867fc3bdceec509873ffa5c2c5b869e7c39383074f5988f962d4fac6ce33b6a0","source":"source.txt"}

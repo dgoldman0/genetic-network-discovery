@@ -39,7 +39,8 @@ def check_installs(source, packages, versions, wheelhouse):
             print("Testing installation", mode, flush=True)
             run(*pip, "install", "--only-binary=:all:", *indexes, spec)
             run(*pip, "check")
-            for name, commands in ((discovery, ("genetic-network", "genetic-network-pedigrees")),
+            for name, commands in ((discovery, ("genetic-network", "genetic-network-pedigrees",
+                                                "genetic-network-lineages")),
                                    (kinship, ("genetic-kinship",))):
                 expected = (mode != "kinship" if name == discovery else mode != "discovery")
                 for command in commands:
@@ -56,6 +57,11 @@ def check_installs(source, packages, versions, wheelhouse):
                       and report["routes"] == 5 and report["origins"] == 5, "Public placement")
                 run(bin_dir/"genetic-network-pedigrees", panel, "--chains", "--out", work/"paths")
                 check((work/"paths/candidates.tsv").stat().st_size > 0, "Chain report")
+                example = source/"examples/lineages"
+                lineage = json.loads(run(bin_dir/"genetic-network-lineages", example/"east.jsonl",
+                                         example/"east-calls.jsonl", "--start", "P", "--backward",
+                                         "--out", work/"lineages"))
+                check(lineage["matched_people"] == 2 and lineage["groups"] == 1, "Y lineage search")
             if mode == "kinship":
                 run(python, "-I", "-c", "from importlib.util import find_spec; "
                     "assert find_spec('genetic_network') is None")

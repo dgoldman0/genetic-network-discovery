@@ -30,6 +30,11 @@ The `--trio A B C` report uses the two arms alone. Dates, recorded parental dire
 
 The optional [Genetic Kinship network command](genetic_kinship/README.md#use-a-discovery-panel) uses these same templates to compare inheritance histories on separately supplied marker observations. For a reviewed parent–child path it can also compare the target trio with larger groups of up to six people. The measurement study supplies the observations and calibration. A person may be related to both endpoints through different parents. A path with two strong arms can therefore coexist with unrelated endpoints. The output keeps the competing possibilities visible.
 
+The separate [lineage review](LINEAGE_SEARCH.md#test-a-family) checks each
+template against Y and mitochondrial evidence. It considers all three
+comparisons and requires them all to be visible. Use the original two-arm
+search above for a test that withholds the endpoints.
+
 ## Search through several people
 
 Run the following from this checkout. Each command writes a fresh directory.
