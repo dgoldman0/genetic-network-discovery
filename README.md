@@ -135,6 +135,11 @@ single-allele observations. It reports competing histories and checks
 recorded constraints without changing a link. The [standalone example](genetic_kinship/README.md#try-a-family-without-a-network)
 uses synthetic calls and needs no panel.
 
+A [synthetic pilot](applications/complex_kinship/README.md) tests an
+experimental Python interface for comparing explicit pedigrees. It asks
+whether observations from four people can reveal a second line of descent
+and distinguish how the two fathers were related.
+
 ## Verify
 
 ```bash

@@ -173,6 +173,50 @@ assessments, _ = tables["path_assessment"]
 scores, audit = fit_trio(dict(data, calls=data["calls"][:, :3]))
 ```
 
+### Explicit pedigrees in Python
+
+The experimental `Comparison` class scores histories you specify. Give each
+person one identifier across all their appearances in a pedigree. Each
+link names a parent followed by a child. A missing parent contributes an
+independent founder copy. In this example B has children A and C. The two
+fathers U and D could be unrelated or could share both parents G and H.
+Only A, B, C and D have observations. Continue with the synthetic `data`
+dictionary above.
+
+```python
+from genetic_kinship.experimental import Comparison, Pedigree
+
+people = tuple("ABCD")
+links = (("B", "A"), ("B", "C"), ("U", "A"), ("D", "C"))
+shared = (("G", "U"), ("H", "U"), ("G", "D"), ("H", "D"))
+comparison = Comparison(people, [
+    Pedigree("unrelated_fathers", links),
+    Pedigree("brothers", links + shared),
+])
+fits, audit = comparison.fit(dict(data, people=people, marker_stage="unspaced"))
+for selection, fit in fits.items():
+    print(selection, fit.status, fit.scores(), fit.retained)
+```
+
+Supply the people in call-column order. Each history uses one joint
+likelihood across the people, even for a shared grandparent. The two
+selections `all` and `tv` reuse calls. Inspect each separately. Each fit
+reports its leading histories in `top`, alternatives within two natural
+log units of the best in `retained` and observed chromosomes in
+`chromosomes`. Use `scores(omit=1)` to omit chromosome 1 when present.
+If any person lacks eligible calls, that selection returns
+`insufficient_data` and no scores.
+
+The comparison accepts three to six observed people, at most 32 people
+per pedigree including unsampled ancestors, 128 histories and 4,096
+inheritance states summed over histories. It checks ancestry and
+observation order. The caller chooses hypotheses and checks identities,
+roles and dates. The [synthetic pilot](../applications/complex_kinship/README.md)
+illustrates how several histories can remain plausible. This interface
+is separate from both commands.
+
+### Tests
+
 The independent gene-drop simulators are `model.simulate` for trios and
 `pathmodel.simulate` for simple paths. From the repository root run
 

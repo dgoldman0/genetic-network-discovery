@@ -1,11 +1,15 @@
 # Proposed cluster-wide joint relationship and dating inference
 
 Cluster-wide inference remains a proposal. The separate [Genetic Kinship
-package](genetic_kinship/README.md) now fits supplied trios and simple
-parent–child paths of up to six people. It leaves the [panel format](FORMAT.md),
+package](genetic_kinship/README.md) fits supplied trios and simple
+parent–child paths of up to six people. An experimental Python interface
+also compares small pedigrees with shared ancestors specified in advance.
+In a [four-person simulation](applications/complex_kinship/README.md), the
+fit detected a second line of descent more reliably than it identified
+how the two fathers were related. Searching a cluster for pedigrees and
+jointly estimating dates remain open problems. The [panel format](FORMAT.md),
 SQLite register, queues and read-only [pedigree commands](PEDIGREES.md)
-unchanged. The calculations below extend beyond those fixed paths to
-searching complex pedigrees and jointly estimating dates.
+are unchanged.
 
 ## What can a group of relatives tell us?
 

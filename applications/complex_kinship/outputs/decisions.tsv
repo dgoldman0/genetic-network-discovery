@@ -1,0 +1,3 @@
+test	positives	positive_n	minimum	controls	false	control_n	maximum	missing	outcome
+extra_path	32	32	24	half,full	0	64	3	0	pass
+identify_brothers	0	32	24	son,father	0	64	3	0	fail

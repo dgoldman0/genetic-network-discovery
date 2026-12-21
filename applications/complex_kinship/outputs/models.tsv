@@ -1,0 +1,16 @@
+name	bd	edges
+RRR_	grand	A>B,B>C,C>D
+RRL_	parents	A>B,B>C,D>C
+RLR_	half	A>B,C>B,C>D
+RLR_1	full	A>B,A>D,C>B,C>D
+RLL_	grand	A>B,C>B,D>C
+LRR_	grand	B>A,B>C,C>D
+LRR_0	grand	B>A,B>C,C>D,P4>A,P4>C
+LRL_	parents	B>A,B>C,D>C
+LRL_0	parents	B>A,B>C,D>A,D>C
+LLR_	half	B>A,C>B,C>D
+LLR_1	full	B>A,C>B,C>D,P5>B,P5>D
+LLL_	grand	B>A,C>B,D>C
+brothers	parents	B>A,B>C,D>C,G>D,G>U,H>D,H>U,U>A
+son	parents	B>A,B>C,D>C,D>U,U>A
+father	parents	B>A,B>C,D>C,U>A,U>D
