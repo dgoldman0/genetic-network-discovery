@@ -59,6 +59,16 @@ The [standalone example](genetic_kinship/README.md#try-a-family-without-a-networ
 must work with only Kinship installed. For changes to the network adapter
 also check the combined installation.
 
+With all three packages installed, run the example in the
+[research workflow](RESEARCH_WORKFLOW.md) from the repository root.
+The combined build also runs it outside the checkout. Keep the guide's
+worked results and the example's checks in agreement.
+
+```sh
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+    python3 -B examples/research_workflow.py work/trio
+```
+
 When changing imported application tables, also run the source-rebuilding check against the pinned study repository:
 
 ```sh

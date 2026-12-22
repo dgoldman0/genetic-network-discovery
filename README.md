@@ -2,6 +2,13 @@
 
 Use measured DNA comparisons to decide which pair to check next. A search can broaden a dated network or follow the chromosome intervals associated with one public participant. Both searches can use the same local record of pending work and returned evidence.
 
+**[Research workflow](RESEARCH_WORKFLOW.md)** follows the same three people
+from Adaptive Kinship's pair screen through Genetic Network Discovery's
+search for a shared contact to Genetic Kinship's comparison of family
+histories. Run the synthetic example to see which files the study supplies,
+where evidence needs review and how two strong pairs can have unrelated
+people at the ends.
+
 The first application starts with published comparisons from [Erfurt and Tàrrega](applications/jewish/README.md). The application includes the compact data needed to run both modes. It works offline with Python 3.10 or later and its standard library. A different public study can supply its own [panel](FORMAT.md) without changing the search code.
 
 The [current public network](applications/jewish/update/README.md) incorporates the completed historical surveys. The main release keeps the 12-centimorgan rule. The separate exploratory comparison tests shorter segments. The [initial panel](applications/jewish/outputs/panel.jsonl) and its original register remain available for replay.

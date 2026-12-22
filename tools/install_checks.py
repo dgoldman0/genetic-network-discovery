@@ -88,3 +88,7 @@ def check_installs(source, packages, versions, wheelhouse):
                     "--archive", "demo/panel.npz", "--snp", "demo/markers.snp", "--out", "repeat")
                 check((work/"repeat/implementation.tsv").read_bytes() ==
                       (source/"adaptive_kinship/implementation.tsv").read_bytes(), "Adaptive implementation")
+                run(python, "-IB", source/"examples/research_workflow.py", "workflow")
+                for stage in ("screen", "stability", "background"):
+                    check((work/"workflow"/stage/"implementation.tsv").read_bytes() ==
+                          (source/"adaptive_kinship/implementation.tsv").read_bytes(), "Adaptive implementation")

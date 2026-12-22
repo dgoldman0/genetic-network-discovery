@@ -54,6 +54,20 @@ build accepts Discovery 0.6, 0.7 and 0.8. The Kinship wheel in the earlier
 that dependency. Use the wheels from this archive together in a fresh
 environment. The checksums distinguish the builds.
 
+## Follow a pair screen through a network search and a family fit
+
+After installing all three wheels, run the following command from the
+extracted archive directory. Use a new output folder.
+
+```sh
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+    python3 -B source/examples/research_workflow.py work/trio
+```
+
+The example follows three synthetic people through all three packages.
+See `source/RESEARCH_WORKFLOW.md` for the review decisions and the
+results of comparing the pairwise and joint explanations.
+
 ## Screen a synthetic panel
 
 From the extracted archive directory, create a 32-person panel and test

@@ -2,6 +2,10 @@
 
 The read-only command `python3 -m genetic_network.pedigrees` works on the existing portable historical panel. It uses supported segments and optionally a second file of reviewed leads, family roles and birth ranges. It never adds a link, issues a request, assigns a family from a ranking or changes the shared register. A contributor can send just the panel for an initial search. Pass an existing register with `--state` to include supported returns.
 
+For a complete [research workflow](RESEARCH_WORKFLOW.md), follow two
+reviewed screening results through this search and into a joint DNA
+comparison of the same three people.
+
 ## Example
 
 With the Pacific panel in the working directory, these searches hide the recorded outer comparison. The first lists possible pairs through the man in the middle. The second ranks every potential intermediary. The third compares family configurations for the three people in that order. Each export requires a new directory.

@@ -12,6 +12,11 @@ Network Discovery 0.6, 0.7 or 0.8 to check a panel, evaluate roles and dates, an
 compare a wider set of three-person histories. Both commands produce reports
 for review. Neither changes a network, updates a register or issues work.
 
+The [research workflow](../RESEARCH_WORKFLOW.md) starts with an Adaptive
+Kinship screen and follows a trio through Discovery into a joint fit.
+It shows why the fit needs the original marker calls and how to interpret
+a result when the two pairwise comparisons leave several histories tied.
+
 ## Installation
 
 Use Python 3.10 or later on Linux with NumPy and a C++17 compiler named
