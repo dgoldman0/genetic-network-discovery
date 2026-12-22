@@ -1,4 +1,4 @@
-# Genetic Network Discovery 0.8.0, Genetic Kinship 0.2.0 and Adaptive Kinship 0.1.0
+# Genetic Network Discovery 0.8.0, Genetic Kinship 0.2.1 and Adaptive Kinship 0.1.0
 
 This three-package build adds Adaptive Kinship for pairwise screening of
 prepared genotype panels. Its wheel runs independently. The archive name
@@ -11,9 +11,9 @@ measured autosomal segment. A separate trio review shows which family
 histories require a particular line of transmission. A shared branch
 alone gives no relationship degree or date of common ancestry.
 
-Genetic Kinship stays at 0.2.0. The bundled build updates its optional
-Discovery dependency, installation guidance and missing-dependency message.
-Its numerical code and family scores are unchanged.
+Genetic Kinship 0.2.1 adds an optional [unordered trio comparison](genetic_kinship/README.md#when-any-of-the-three-people-could-be-in-the-middle).
+It scores 152 distinct family trees on the same observations when the
+middle person is unknown. Ordered fits retain their original templates.
 
 ## Install the toolkit
 
@@ -30,7 +30,7 @@ sha256sum -c SHA256SUMS
 python3 -m venv .venv
 . .venv/bin/activate
 python3 -m pip install packages/genetic_network_discovery-0.8.0-py3-none-any.whl \
-    packages/genetic_kinship-0.2.0-py3-none-any.whl \
+    packages/genetic_kinship-0.2.1-py3-none-any.whl \
     packages/adaptive_kinship-0.1.0-py3-none-any.whl
 python3 -m pip check
 genetic-network --version

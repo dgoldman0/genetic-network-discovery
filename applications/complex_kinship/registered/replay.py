@@ -13,11 +13,13 @@ SAVED = Path(__file__).resolve().parent
 PILOT = SAVED.parent
 ROOT = PILOT.parents[1]
 FIFTH = PILOT / "fifth_relative"
-# These four files are the only registered inputs replaced since the trials.
+# Preserve the registered inputs replaced since the trials.
 ORIGINALS = {
     PILOT / "verify.py": SAVED / "four.py",
     FIFTH / "verify.py": SAVED / "five.py",
     ROOT / "genetic_kinship/__main__.py": SAVED / "kinship_cli.py",
+    ROOT / "genetic_kinship/__init__.py": SAVED / "kinship_init.py",
+    ROOT / "genetic_kinship/network.py": SAVED / "kinship_network.py",
     ROOT / "genetic_kinship/pyproject.toml": SAVED / "kinship.toml",
 }
 

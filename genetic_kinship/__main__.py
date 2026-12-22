@@ -77,11 +77,13 @@ def standalone(args, data, meta, start):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="genetic-kinship", description=__doc__)
-    parser.add_argument("--version", action="version", version="genetic-kinship 0.2.0")
+    parser.add_argument("--version", action="version", version="genetic-kinship 0.2.1")
     modes = parser.add_subparsers(dest="mode", required=True)
     path = modes.add_parser("path", help="Fit an assumed parent-child path without a network")
     network = modes.add_parser("network", help="Check a Discovery panel and fit a trio or reviewed path")
     network.add_argument("panel", type=Path)
+    network.add_argument("--unordered", action="store_true",
+                         help="Compare all three centres jointly, checking all recorded pairs")
     network.add_argument("--evidence", type=Path, help="Panel-bound family roles and birth records")
     for command in (path, network):
         command.add_argument("--trio", required=True, nargs=3, metavar=("A", "B", "C"))
@@ -97,6 +99,8 @@ def main(argv=None):
         parser.error("Supply a path of four to six distinct people")
     run = standalone
     if args.mode == "network":
+        if args.path and args.unordered:
+            parser.error("--unordered requires a trio without --path")
         try:
             from .network import run
         except ModuleNotFoundError as exc:

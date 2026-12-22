@@ -17,6 +17,16 @@ def fit_trio(data, models=None):
         return trio_scores(engine(tmp), data, models)
 
 
+def fit_unordered_trio(data, people):
+    """Score all possible centres on common joint maps using Discovery's families.
+
+    Supply three distinct identifiers in observation column order. The network
+    extra provides the menu. This array interface applies no panel constraints.
+    """
+    from .unordered import score
+    return score(data, people)
+
+
 def fit_path(data, start=0):
     """Return the three review tables for a parent–child path and target trio."""
     from .diagnostic import path_tables

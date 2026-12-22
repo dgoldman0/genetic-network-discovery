@@ -39,7 +39,7 @@ Installing the repository root alone installs only Discovery, which uses the
 Python standard library. The commands below also work from the repository
 root when the dependencies are present. The installed `genetic-kinship`
 command is equivalent to `python3 -m genetic_kinship`. Check this release
-with `genetic-kinship --version`, which reports `genetic-kinship 0.2.0`.
+with `genetic-kinship --version`, which reports `genetic-kinship 0.2.1`.
 
 ## Try a family without a network
 
@@ -94,6 +94,38 @@ also block the comparison. Check the roles, sex and date columns in
 `models.tsv` alongside the genetic preferences in `assessment.tsv`.
 The path diagnostic withholds directions, ages and sex. A preferred history
 can contradict the records.
+
+## When any of the three people could be in the middle
+
+For a cluster without an established order, install the network extra and run
+
+```sh
+genetic-kinship network panel.jsonl --unordered --trio a b c \
+    --observations trio.npz --out trio-review
+```
+
+List the people in observation column order. The equivalent Python call
+`fit_unordered_trio(data, people)` returns the joint scores and marker audit
+without checking network records. The original `fit_trio` and the ordered
+network command keep their endpoint and arm comparisons. Those views
+change the observations when the middle person changes, so only the joint
+view supports a common ranking across all three choices.
+
+The three orders of the 70 standard templates give 152 distinct directed
+pedigrees. In `scores.tsv`, the prefix of each model names the permutation
+of the alphabetically sorted identifiers. The columns `a`, `b` and `c`
+give the actual people in template order. Only the 123 rows with
+`centered=1` designate a middle person in column `b`. The other 29 trees
+occur in all three orders. Each appears once with its ordered names in
+`aliases`. Equal scores can still represent distinct family histories.
+Loss is relative to the best of all 152 histories on that marker set.
+
+The command checks holds, birth dates, recorded sex and parent–child
+roles across all three pairs, including any supplied via `--evidence`.
+It writes constraints in `models.tsv` and separate genetic and feasible
+winners in `assessment.tsv`. An empty list indicates missing observations
+or no eligible history. Use `summary.tsv` to distinguish the two.
+This comparison supports review only. It cannot take an ordered `--path`.
 
 ## Prepare observations
 
