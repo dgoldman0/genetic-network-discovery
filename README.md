@@ -1,53 +1,92 @@
 # Genetic Network Discovery
 
-Use the toolkit to find people who share stretches of DNA, follow a
-chromosome segment through a network, and compare possible explanations
-for the matches. You can start with a published network or prepare
-observations from a study of your own.
+A modular toolkit for **ancient DNA kinship screening, portable haplotype
+networks, and joint multi-person pedigree inference**. It is built for
+low-coverage, pseudo-haploid capture and shotgun panels—including cross-study
+and historical–modern comparisons—where diploid phasing and imputation are
+unavailable or attenuated, and where population structure inflates standard
+mismatch-based kinship screens.
 
-| Package | What it does | What you supply |
+Screening, network traversal, and multi-person pedigree modeling are kept
+separate by design: genotype screening runs independently of network graphs,
+portable JSONL panels carry explicit provenance digests, and read-only network,
+locus, lineage, and pedigree checks never mutate reviewed links.
+
+## Where it fits in the ancient-DNA stack
+
+```text
+Prepared genotypes (AADR / EIGENSTRAT / 1240k)
+  -> Adaptive Kinship          (structure-aware pair screen + 20-seed stability)
+  -> Study QC & review         (identity/duplicate holds, transversions, dates)
+  -> Genetic Network Discovery (portable panel.jsonl graph, loci, lineages, dated search)
+  <-> Genetic Kinship          (joint 3-6 person histories, local copy & breakpoint review)
+  -> Optional downstream GLIMPSE2 / ancIBD / raw-BAM validation when reads exist
+```
+
+| Standard tool class | Typical role & requirements | How this toolkit complements it |
 |---|---|---|
-| Genetic Network Discovery | Follows measured segments, finds shared contacts and searches chromosome intervals, family records and lineages | A network panel and optional evidence files |
-| Adaptive Kinship | Screens pairs against a population background and repeats the comparison with different markers | A genotype panel, roster and marker map |
-| Genetic Kinship | Compares local chromosome copies and family histories, including changes in matching partners | Ordered marker observations and, for network queries, a matching panel |
+| `READv2`, `KIN`, `TKGWV2`, `PLINK` | Pairwise kinship against a global or local baseline mismatch rate | [`Adaptive Kinship`](https://github.com/dgoldman0/genetic-network-discovery/blob/main/adaptive_kinship/README.md) cross-fits nested population structure across held-out chromosomes, tests `12 cM` window stability across 20 marker selections, and checks matched background peers |
+| `GLIMPSE2` + `ancIBD` | Phased diploid IBD segments (typically `>= 0.25x` shotgun or `~600k` 1240k capture) | Screens and prioritizes pseudo-haploid candidates below imputation floors without BAM downloads, feeding reviewed leads to imputation/read checks when BAMs are available |
+| `PRIMUS`, `BONSAI` | Multi-person pedigree reconstruction from diploid IBD estimates | [`Genetic Kinship`](https://github.com/dgoldman0/genetic-network-discovery/blob/main/genetic_kinship/README.md) compares competing 3–6-person histories (including 152 unordered trio trees) and local copy/partner-switch hypotheses directly on sparse single-allele markers |
+| Per-excavation tables | Isolated site-level kinship lists | [`Genetic Network Discovery`](https://github.com/dgoldman0/genetic-network-discovery/blob/main/GUIDE.md) links reviewed panels across studies into versioned JSONL graphs for dated multi-hop search, single-hop modern–historical placement, locus/junction indexing, and Y/mtDNA branch search |
 
-## Try a chromosome search
+**Scope boundaries:** The toolkit does not call genotypes from raw BAMs, phase
+or impute diploid genomes, auto-promote unreviewed leads into a network, or
+assign population ancestry, recombination breakpoints, or ancestral dates from
+segment overlaps or shared uniparental labels alone.
 
-From a [source checkout](https://github.com/dgoldman0/genetic-network-discovery)
-with Python 3.10 or later, run the example below. It uses only the
-standard library and a bundled public panel from Erfurt and Tàrrega.
+## Packages
+
+| Package | What it does | Inputs & runtime |
+|---|---|---|
+| [Genetic Network Discovery](https://github.com/dgoldman0/genetic-network-discovery/blob/main/GUIDE.md) | Follows measured segments, searches dated family paths, indexes shared chromosome loci/junctions, and compares Y/mtDNA lineages | Portable `panel.jsonl` and optional evidence files · Python 3.10+ **standard library only** |
+| [Adaptive Kinship](https://github.com/dgoldman0/genetic-network-discovery/blob/main/adaptive_kinship/README.md) | Cross-fits background sharing, tests 20-seed marker stability, and ranks pairs against matched peers | Prepared genotype panel, roster, and genetic map · Linux, NumPy, SciPy, `gcc`, `g++` |
+| [Genetic Kinship](https://github.com/dgoldman0/genetic-network-discovery/blob/main/genetic_kinship/README.md) | Fits joint 3–6-person pedigree models, compares local chromosome copies, and audits partner switches | Ordered single-allele marker observations (and optional Discovery panel) · Linux, NumPy, `g++` (C++17) |
+
+## Quickstart
+
+**1. Zero-dependency network search (Python 3.10+ stdlib only):**
+From a [source checkout](https://github.com/dgoldman0/genetic-network-discovery),
+run on the bundled public Erfurt and Tàrrega panel:
 
 ```sh
+python3 -B -m genetic_network expand applications/jewish/update/outputs/panel.jsonl
 python3 -B -m genetic_network.loci applications/jewish/update/outputs/panel.jsonl \
     --junctions 2 --out work/intervals
 ```
 
-The search finds 139 measured intervals. In `loci.tsv`, three people
-have matches on all three pairs at the same position on chromosome 10.
-In `junctions.tsv`, two other comparisons show a change of partner.
-The search includes overlaps and gaps of up to two centimorgans.
-Use a fresh output directory each time.
+The first command previews dated network expansion without writing state; the
+second indexes all 139 measured intervals (`loci.tsv`) and flags partner
+changes within 2 cM (`junctions.tsv`). Use a fresh output directory each time.
 
-A change of partner can reflect a short gap, overlapping matches or
-different parental copies. The [breakpoint review](https://github.com/dgoldman0/genetic-network-discovery/blob/main/BREAKPOINTS.md)
-uses the original markers to compare these explanations. It leaves
-the network unchanged and assigns no crossover or ancestral date.
-
-## Install and explore
-
-Install Discovery alone with `python3 -m pip install .` from the repository
-root. For all three packages, use a fresh Python environment on Linux
-with `gcc` and a C++17 compiler named `g++`.
+**2. End-to-end three-package walkthrough (synthetic trio, no downloads):**
+On Linux with `gcc` and `g++`, install all three packages in a fresh
+environment and run the synthetic workflow from pair screen through network
+evidence to joint trio modeling:
 
 ```sh
 python3 -m pip install . ./adaptive_kinship ./genetic_kinship
-python3 -B examples/breakpoint_review.py work/partners
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+python3 -B examples/research_workflow.py work/trio
 ```
 
-The [toolkit guide](https://github.com/dgoldman0/genetic-network-discovery/blob/main/GUIDE.md)
-covers individual installations, examples, input formats and verification.
-For a larger study, choose a panel and its matching evidence files from
-the [public network collection](https://github.com/dgoldman0/genetic-networks).
+To install Discovery alone without compilers, run `python3 -m pip install .`.
+See the [toolkit guide](https://github.com/dgoldman0/genetic-network-discovery/blob/main/GUIDE.md)
+for individual installs, CLI commands, SQLite registers, and verification.
 
-The software uses the MIT license. Public datasets retain their original
-terms and citation requirements.
+## Documentation and companion repositories
+
+| Resource | Covers |
+|---|---|
+| [GUIDE.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/GUIDE.md) | Installation options, CLI commands, search registers, batch workers, and verification |
+| [RESEARCH_WORKFLOW.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/RESEARCH_WORKFLOW.md) | Step-by-step walkthrough across Adaptive Kinship, Discovery, and Genetic Kinship |
+| [FORMAT.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/FORMAT.md) | Portable `schema: 1` JSONL panel, evidence, return, and worker schemas |
+| [PEDIGREES.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/PEDIGREES.md) · [CLUSTER_INFERENCE.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/CLUSTER_INFERENCE.md) | Dated multi-hop searches, group comparisons, and multi-person pedigree modeling |
+| [LOCI.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/LOCI.md) · [BREAKPOINTS.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/BREAKPOINTS.md) | Chromosome-region indexing, local copy comparisons, and partner-switch reviews |
+| [LINEAGES.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/LINEAGES.md) · [LINEAGE_SEARCH.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/LINEAGE_SEARCH.md) | Y-chromosome and mitochondrial label search with optional reference-tree projection |
+| [RELEASE.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/RELEASE.md) | Packaging, wheels, and release layout |
+| [genetic-networks](https://github.com/dgoldman0/genetic-networks) | Companion public portable collection (10 regional/historical panels, 1,447 ancient profiles) |
+| [adna-cross-site-kinship](https://github.com/dgoldman0/adna-cross-site-kinship) | Companion empirical benchmarks, calibrations, and regional paleogenomic studies |
+
+Licensed under the [MIT License](https://github.com/dgoldman0/genetic-network-discovery/blob/main/LICENSE).
+Public datasets retain their original terms and citation requirements.
