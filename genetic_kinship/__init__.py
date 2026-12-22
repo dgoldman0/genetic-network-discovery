@@ -32,3 +32,14 @@ def fit_path(data, start=0):
     from .diagnostic import path_tables
     with TemporaryDirectory() as tmp:
         return path_tables(tmp, data, start)
+
+
+def compare_copies(data, windows, *, parent_child=False, split_bp=None):
+    """Review local sharing on unspaced observations for two to four people.
+
+    Each window is (chromosome, start_cm, end_cm), half open. With four
+    columns, parent_child assumes the first person is the second's parent.
+    The array API checks observations only. Use the CLI for panel constraints.
+    """
+    from .copies import compare
+    return compare(data, windows, parent_child=parent_child, split_bp=split_bp)

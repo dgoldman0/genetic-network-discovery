@@ -20,6 +20,7 @@ ORIGINALS = {
     ROOT / "genetic_kinship/__main__.py": SAVED / "kinship_cli.py",
     ROOT / "genetic_kinship/__init__.py": SAVED / "kinship_init.py",
     ROOT / "genetic_kinship/network.py": SAVED / "kinship_network.py",
+    ROOT / "genetic_kinship/markers.py": SAVED / "kinship_markers.py",
     ROOT / "genetic_kinship/pyproject.toml": SAVED / "kinship.toml",
 }
 

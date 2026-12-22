@@ -15,10 +15,10 @@ def eligible(ones, zeros, calls):
             & ((calls < 2).sum(axis=1) >= 2))
 
 
-def validate(data):
+def validate(data, *, minimum=3):
     chrom, cm, ones, zeros, calls, tv = (data[k] for k in FIELDS)
     if (chrom.ndim != 1 or any(x.shape != chrom.shape for x in (cm, ones, zeros, tv))
-            or calls.ndim != 2 or calls.shape[0] != chrom.size or not 3 <= calls.shape[1] <= 6
+            or calls.ndim != 2 or calls.shape[0] != chrom.size or not minimum <= calls.shape[1] <= 6
             or any(x.dtype.kind not in "iu" for x in (chrom, ones, zeros, calls))
             or cm.dtype.kind not in "iuf" or tv.dtype != bool
             or np.any((chrom < 1) | (chrom > 22))

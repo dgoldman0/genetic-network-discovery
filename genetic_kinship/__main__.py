@@ -77,7 +77,7 @@ def standalone(args, data, meta, start):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="genetic-kinship", description=__doc__)
-    parser.add_argument("--version", action="version", version="genetic-kinship 0.2.1")
+    parser.add_argument("--version", action="version", version="genetic-kinship 0.2.2")
     modes = parser.add_subparsers(dest="mode", required=True)
     path = modes.add_parser("path", help="Fit an assumed parent-child path without a network")
     network = modes.add_parser("network", help="Check a Discovery panel and fit a trio or reviewed path")
@@ -85,6 +85,18 @@ def main(argv=None):
     network.add_argument("--unordered", action="store_true",
                          help="Compare all three centres jointly, checking all recorded pairs")
     network.add_argument("--evidence", type=Path, help="Panel-bound family roles and birth records")
+    copies = modes.add_parser("copies", help="Compare local sharing patterns on one or more intervals")
+    copies.add_argument("panel", type=Path)
+    copies.add_argument("--people", nargs="+", required=True, help="Two to four people in observation order")
+    copies.add_argument("--parent-child", action="store_true",
+                        help="Also compare four people with a recorded parent and child first")
+    copies.add_argument("--evidence", type=Path, help="Panel-bound family roles and identity holds")
+    copies.add_argument("--split-bp", type=int, help="Compare the two sides of one window at this base")
+    copies.add_argument("--observations", type=Path, required=True, help="Unspaced NPZ with bp positions")
+    copies.add_argument("--out", type=Path, required=True, help="New output directory")
+    region = copies.add_mutually_exclusive_group(required=True)
+    region.add_argument("--window", nargs=3, action="append", metavar=("CHROM", "LO_CM", "HI_CM"))
+    region.add_argument("--locus", nargs=2, metavar=("INVENTORY", "ID"), help="A Discovery locus")
     for command in (path, network):
         command.add_argument("--trio", required=True, nargs=3, metavar=("A", "B", "C"))
         command.add_argument("--path", nargs="+", metavar="PERSON",
@@ -95,25 +107,31 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.out.exists():
         parser.error("Use a fresh output directory")
-    if args.path and not 4 <= len(args.path) <= 6:
+    if args.mode != "copies" and args.path and not 4 <= len(args.path) <= 6:
         parser.error("Supply a path of four to six distinct people")
     run = standalone
-    if args.mode == "network":
-        if args.path and args.unordered:
+    if args.mode in ("network", "copies"):
+        if args.mode == "network" and args.path and args.unordered:
             parser.error("--unordered requires a trio without --path")
         try:
-            from .network import run
+            from .network import run, run_copies
         except ModuleNotFoundError as exc:
             if (exc.name or "").partition(".")[0] != "genetic_network":
                 raise
-            parser.error("The network command requires genetic-network-discovery. "
+            parser.error(f"The {args.mode} command requires genetic-network-discovery. "
                          "Install genetic-kinship[network] to include it.")
     try:
+        if args.mode == "copies":
+            if not 2 <= len(args.people) <= 4 or len(set(args.people)) != len(args.people):
+                raise ValueError("Supply two to four distinct people")
+            data, meta = load(args.observations, args.people)
+            run_copies(args, data, meta)
+            return
         ids = args.path or args.trio
         start = path_start(ids, args.trio)
         data, meta = load(args.observations, ids, allow_unmarked=args.mode == "network")
         run(args, data, meta, start)
-    except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as exc:
+    except (ValueError, KeyError, TypeError, OSError, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))
 
 

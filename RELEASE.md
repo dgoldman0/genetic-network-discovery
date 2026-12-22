@@ -1,9 +1,10 @@
-# Genetic Network Discovery 0.8.0, Genetic Kinship 0.2.1 and Adaptive Kinship 0.1.0
+# Genetic Network Discovery 0.8.1, Genetic Kinship 0.2.2 and Adaptive Kinship 0.1.0
 
-This three-package build adds Adaptive Kinship for pairwise screening of
-prepared genotype panels. Its wheel runs independently. The archive name
-includes all three versions to distinguish it from the earlier two-package
-archive of Discovery 0.8.0.
+Discovery 0.8.1 adds a read-only chromosome inventory. See `LOCI.md`
+in the source tree for the interface and worked example.
+Genetic Kinship 0.2.2 can compare local copies in up to four people,
+including a recorded parent and child. Both tools export evidence for
+review. Adaptive Kinship retains its existing screening thresholds.
 
 Discovery 0.8.0 adds a read-only search for Y and mitochondrial lineages.
 It can find people who share a reported branch even when neither has a
@@ -29,13 +30,14 @@ local wheels in a new environment.
 sha256sum -c SHA256SUMS
 python3 -m venv .venv
 . .venv/bin/activate
-python3 -m pip install packages/genetic_network_discovery-0.8.0-py3-none-any.whl \
-    packages/genetic_kinship-0.2.1-py3-none-any.whl \
+python3 -m pip install packages/genetic_network_discovery-0.8.1-py3-none-any.whl \
+    packages/genetic_kinship-0.2.2-py3-none-any.whl \
     packages/adaptive_kinship-0.1.0-py3-none-any.whl
 python3 -m pip check
 genetic-network --version
 genetic-network-pedigrees --version
 genetic-network-lineages --version
+genetic-network-loci --version
 genetic-kinship --version
 adaptive-kinship --version
 ```
@@ -49,10 +51,20 @@ installation environment supplies the third-party binaries.
 
 For a source checkout, run `python3 -m pip install . ./genetic_kinship ./adaptive_kinship`
 at the repository root. The optional `network` dependency in this Kinship
-build accepts Discovery 0.6, 0.7 and 0.8. The Kinship wheel in the earlier
-0.7.0 archive has the same filename and excludes Discovery 0.8 from
-that dependency. Use the wheels from this archive together in a fresh
-environment. The checksums distinguish the builds.
+build accepts Discovery 0.6, 0.7 and 0.8 for existing pedigree fits.
+Use Discovery 0.8.1 for the chromosome inventory and its locus IDs.
+
+## Compare local chromosome copies
+
+The two-package example follows a synthetic quartet from an interval
+screen through a family comparison on both sides of a gap.
+
+```sh
+OPENBLAS_NUM_THREADS=1 python3 -B source/examples/locus_review.py work/locus-demo
+```
+
+Both marker classes favor sharing on the left and an alternative on
+the right. The demonstration writes only to a new report directory.
 
 ## Follow a pair screen through a network search and a family fit
 

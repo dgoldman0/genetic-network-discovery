@@ -4,6 +4,7 @@ The four-person and fifth-relative studies record hashes of their own
 verification scripts, the Kinship command and, in the second study, the
 package metadata. The 0.7.0 toolkit changed the command and metadata.
 Kinship 0.2.1 also changed the Python interface and network adapter.
+Kinship 0.2.2 allows two-person marker arrays for local copy comparisons.
 The original inputs remain available here for an offline replay.
 
 | Registered input | File here |
@@ -13,6 +14,7 @@ The original inputs remain available here for an offline replay.
 | Kinship `__main__.py` | [kinship_cli.py](kinship_cli.py) |
 | Kinship `__init__.py` | [kinship_init.py](kinship_init.py) |
 | Kinship `network.py` | [kinship_network.py](kinship_network.py) |
+| Kinship `markers.py` | [kinship_markers.py](kinship_markers.py) |
 | Kinship `pyproject.toml` | [kinship.toml](kinship.toml) |
 
 These files match revision `cbf3c53ef5d2d75bc9f9ebb3f617ee4976099569`.

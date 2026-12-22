@@ -11,6 +11,7 @@ together. Each possibility can produce two strong comparisons through B.
 |---|---|---|
 | Which pairs share more DNA than expected in this population? | [Adaptive Kinship](adaptive_kinship/README.md) | Pair scores, quality flags, candidate intervals, stability and matched comparisons for review |
 | Which connection merits a closer look? | [Genetic Network Discovery](PEDIGREES.md) | A candidate pair or group, the evidence on each connection and any constraints on a family history |
+| Where do several pairs overlap, and could they share one chromosome copy? | [Discovery and Genetic Kinship](LOCI.md) | A locus ID, the supporting intervals and separate local comparisons on two marker classes |
 | Which inheritance histories fit these people together? | [Genetic Kinship](genetic_kinship/README.md) | Competing models, score differences and sensitivity to the markers and people included |
 
 Start with Adaptive Kinship when you have a prepared genotype panel.
@@ -23,6 +24,12 @@ can simulate [pairwise pedigrees](adaptive_kinship/pedigree_model.py).
 Genetic Kinship asks how the observations from several people fit **one
 family history**. The study supplies the identity review and original
 marker observations between stages.
+
+Starting from a chromosome position is also possible. The
+[locus example](LOCI.md#try-the-two-commands-together) follows a
+candidate interval into a four-person comparison. It shows how the
+preferred assignment can change across a gap. The example below
+starts with people and compares whole family histories.
 
 ## Run the example
 

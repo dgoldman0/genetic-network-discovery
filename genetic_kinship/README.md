@@ -9,8 +9,11 @@ answers change as relatives enter the fit.
 
 The package runs on its own. Its optional network command uses Genetic
 Network Discovery 0.6, 0.7 or 0.8 to check a panel, evaluate roles and dates, and
-compare a wider set of three-person histories. Both commands produce reports
-for review. Neither changes a network, updates a register or issues work.
+compare a wider set of three-person histories. The separate
+[local copy comparison](../LOCI.md) uses two to four people. It accepts
+an inventory from Discovery 0.8.1 or explicit chromosome windows.
+All commands produce reports for review and leave networks and work
+registers unchanged.
 
 The [research workflow](../RESEARCH_WORKFLOW.md) starts with an Adaptive
 Kinship screen and follows a trio through Discovery into a joint fit.
@@ -28,7 +31,7 @@ root, install the numerical package alone with
 python3 -m pip install ./genetic_kinship
 ```
 
-For both commands in the [combined release](../RELEASE.md), install
+For the network commands in the [combined release](../RELEASE.md), install
 the two local packages together with
 
 ```sh
@@ -39,7 +42,21 @@ Installing the repository root alone installs only Discovery, which uses the
 Python standard library. The commands below also work from the repository
 root when the dependencies are present. The installed `genetic-kinship`
 command is equivalent to `python3 -m genetic_kinship`. Check this release
-with `genetic-kinship --version`, which reports `genetic-kinship 0.2.1`.
+with `genetic-kinship --version`, which reports `genetic-kinship 0.2.2`.
+
+## Compare local chromosome copies
+
+`genetic-kinship copies` accepts marker arrays with physical positions.
+Use `--locus INVENTORY ID` for a Discovery interval or repeat
+`--window CHROM LO_CM HI_CM` for adjacent windows. The
+[worked example](../LOCI.md#try-the-two-commands-together) checks
+all six pairs and all four triples, then compares 45 assignments
+conditional on a recorded parent and child. The array interface
+`compare_copies(data, [(chrom, lo, hi)], parent_child=True, split_bp=position)`
+works without Discovery and assumes that column order. It returns
+tables of log scores, quarter omissions and results on each side
+of the optional split. The study supplies the reference counts,
+identity checks and pedigree assumptions when using the array interface.
 
 ## Try a family without a network
 

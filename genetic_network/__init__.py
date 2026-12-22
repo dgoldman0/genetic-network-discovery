@@ -1,3 +1,3 @@
 """Selection, validation and replay on public genetic networks."""
 
-__version__ = "0.8.0"
+__version__ = "0.8.1"

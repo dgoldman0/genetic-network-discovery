@@ -19,9 +19,10 @@ whether the same interval survives repeated marker selections and compares
 each signal with matched pairs. The study can review these results before
 supplying evidence to a network. Screening leaves network records untouched.
 
-The [Genetic Kinship package](genetic_kinship/README.md) in this repository
-fits DNA observations from three to six people. Install it separately to
-test an assumed parent–child path or use it with Discovery to check a
+The [Genetic Kinship package](genetic_kinship/README.md) compares local
+chromosome copies in two to four people and fits pedigree models for
+three to six people. Install it separately to test an assumed
+parent–child path or use it with Discovery to check a
 panel and compare trio histories. Discovery alone needs only the Python
 standard library.
 
@@ -42,7 +43,7 @@ choose an installation in a fresh Python environment.
 Both numerical packages use Linux, NumPy and a C++17 compiler named `g++`.
 Adaptive Kinship also uses SciPy and `gcc`. The installed
 commands are `genetic-network`, `genetic-network-pedigrees`,
-`genetic-network-lineages`, `genetic-kinship` and `adaptive-kinship`.
+`genetic-network-lineages`, `genetic-network-loci`, `genetic-kinship` and `adaptive-kinship`.
 Each accepts `--version`. Existing schema 1 panels and
 registers keep their original bindings. The [backward search comparison](https://github.com/dgoldman0/adna-cross-site-kinship/tree/4f9a783bc6b0436f9ee9f1be7d7a84d3b447c447/19_backward_snowball)
 supports keeping placement priorities unchanged.
@@ -155,6 +156,19 @@ separate from calendar compatibility and use the register read-only.
 
 ```sh
 python3 -B -m genetic_network.pedigrees applications/jewish/update/outputs/panel.jsonl --chains --out work/dated
+```
+
+## Start with a chromosome region
+
+The [locus search](LOCI.md) collects overlapping intervals from every
+historical pair and shows where three or four people have support on
+every comparison. It reports family groups, dates, sources and individual
+references. A separate marker comparison tests whether several people
+could share one copy. Neither command assigns an ancestral date.
+
+```sh
+python3 -B -m genetic_network.loci applications/jewish/update/outputs/panel.jsonl \
+    --region 10 79258451 92472343 --out work/chr10
 ```
 
 ## Test a connection through one person

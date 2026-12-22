@@ -1,5 +1,8 @@
 """Read a Discovery release, check its constraints and fit the supplied observations."""
+import csv
+from hashlib import sha256
 from itertools import combinations
+from pathlib import Path
 
 from genetic_network.model import Panel, decode, encode
 from genetic_network.pedigrees.families import families
@@ -9,6 +12,65 @@ from genetic_network.workflow import export
 from . import fit_path, fit_trio, fit_unordered_trio
 from .inference import winners
 from .review import review
+
+
+def _location(location, panel, records, ids):
+    """Bind a selected exported interval to this panel, evidence and unordered group."""
+    try:
+        from genetic_network.loci import digest, locus_id
+    except ImportError as exc:
+        raise ValueError("Upgrade Discovery to a version with the loci command") from exc
+    from genetic_network.model import Span
+    folder, key = location
+    with (Path(folder)/"summary.tsv").open(encoding="utf8", newline="") as f:
+        summary, = csv.DictReader(f, delimiter="\t")
+    if summary["release"] != panel.digest or summary["evidence_sha256"] != digest(records):
+        raise ValueError("Use the same panel and pedigree evidence as the inventory")
+    with (Path(folder)/"loci.tsv").open(encoding="utf8", newline="") as f:
+        matches = [r for r in csv.DictReader(f, delimiter="\t") if r["locus"] == key]
+    if len(matches) != 1:
+        raise ValueError("Expected one matching locus")
+    r = matches[0]
+    span = Span.parse([int(r["chrom"]), int(r["start_bp"]), int(r["end_bp"]),
+                       r["start_cm"], r["end_cm"]])
+    if (decode(r["people"]) != sorted(ids) or r["basis"] not in ("measured", "screen")
+            or key != locus_id(panel, r["basis"], r["source"] or None, ids, span)):
+        raise ValueError("Locus coordinates or people do not match the inventory")
+    return span, dict(locus=key, basis=r["basis"], source=r["source"],
+                      first_bp=span.start_bp, last_bp=span.end_bp)
+
+
+def run_copies(args, data, meta):
+    from .copies import compare
+    panel = Panel.read(args.panel)
+    records = ([decode(line) for line in args.evidence.read_text(encoding="utf-8").splitlines()]
+               if args.evidence else [])
+    layer = Layer(panel, records)
+    ids = args.people
+    for a, b in combinations(ids, 2):
+        if layer.held(layer.check(a, b)):
+            raise ValueError("Identity hold in local comparison")
+    if meta["release"] != panel.digest or meta["assays"] != [panel.people[x]["assay"] for x in ids]:
+        raise ValueError("Observation release, people or assays do not match the panel")
+    if args.parent_child:
+        record = layer.evidence.get(layer.check(*ids[:2]), {})
+        if record.get("evidence") != "parent_child" or record.get("parent") != ids[0]:
+            raise ValueError("Supply the recorded parent and child in that order")
+    bounds, origin = None, dict(basis="manual")
+    if args.locus:
+        span, origin = _location(args.locus, panel, records, ids)
+        windows = [(span.chrom, span.start_cm, span.end_cm)]
+        bounds = (span.start_bp, span.end_bp)
+    else:
+        windows = [(int(c), float(lo), float(hi)) for c, lo, hi in args.window]
+    tables = compare(data, windows, parent_child=args.parent_child, bounds=bounds, split_bp=args.split_bp)
+    summary = dict(meta, assays=encode(meta["assays"]), people=encode(ids), build=panel.build,
+                   evidence_sha256=sha256(encode(sorted(map(encode, records))).encode()).hexdigest(),
+                   split_bp=args.split_bp,
+                   status="review_only", parent_child=int(args.parent_child), **origin)
+    tables["summary"] = ([summary], None)
+    export(tables, args.out)
+    print(encode(summary))
 
 
 def unordered(panel, records, ids, data, meta):

@@ -45,7 +45,7 @@ def check_installs(source, packages, versions, wheelhouse):
             run(*pip, "install", "--only-binary=:all:", *indexes, *spec)
             run(*pip, "check")
             for name, commands in ((discovery, ("genetic-network", "genetic-network-pedigrees",
-                                                "genetic-network-lineages")),
+                                                "genetic-network-lineages", "genetic-network-loci")),
                                    (kinship, ("genetic-kinship",)),
                                    (adaptive, ("adaptive-kinship",))):
                 expected = name in installed
@@ -69,6 +69,9 @@ def check_installs(source, packages, versions, wheelhouse):
                       and report["routes"] == 5 and report["origins"] == 5, "Public placement")
                 run(bin_dir/"genetic-network-pedigrees", panel, "--chains", "--out", work/"paths")
                 check((work/"paths/candidates.tsv").stat().st_size > 0, "Chain report")
+                loci = json.loads(run(bin_dir/"genetic-network-loci", panel, "--out", work/"inventory"))
+                check((loci["measured"], loci["pairs"], loci["triples"], loci["screened"]) == (139,139,1,0),
+                      "Public locus inventory")
                 example = source/"examples/lineages"
                 lineage = json.loads(run(bin_dir/"genetic-network-lineages", example/"east.jsonl",
                                          example/"east-calls.jsonl", "--start", "P", "--backward",
@@ -82,6 +85,7 @@ def check_installs(source, packages, versions, wheelhouse):
                 run(python, "-I", "-B", "-m", "unittest", "discover", "-s", "checks")
             if mode in ("network-extra", "all"):
                 run(python, "-I", "-c", "from genetic_kinship.network import run")
+                run(python, "-IB", source/"examples/locus_review.py", "locus-demo")
             if mode == "all":
                 run(python, "-I", source/"adaptive_kinship/tests/synthetic_panel.py", "demo")
                 run(bin_dir/"adaptive-kinship", "stability", "--roster", "demo/panel.tsv",
