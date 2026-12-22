@@ -89,10 +89,10 @@ def peer_matrix(func, i, j, components, match):
     return keys//n, keys%n, matrix
 
 
-def window_stats(panel, w, mode):
+def window_stats(panel, w, mode, rows=slice(None)):
     _, _, lo, hi = w
     mask = panel.tv[lo:hi] if mode else slice(None)
-    g = panel.g[:, lo:hi][:, mask]
+    g = panel.g[rows, lo:hi][:, mask]
     m = (g != 3).astype(np.float32)
     y = np.where(g != 3, g, 0).astype(np.float32) * .5
     h = panel.hs[lo:hi][mask].astype(np.float32)
@@ -112,9 +112,15 @@ def correction(peers, count, mismatch, expected):
     return change, use
 
 
-def regional_fit(panel, sums, result, func):
+def regional_fit(panel, sums, result, func, *, pairs=None):
     windows, index = intervals(panel)
-    i, j = np.where(np.triu(result.reason == 0, 1))
+    if pairs is None:
+        i, j = np.where(np.triu(result.reason == 0, 1))
+    else:
+        i, j = np.asarray(pairs, dtype=np.intp).T
+        if (np.any(i < 0) or np.any(j >= len(panel.rows)) or np.any(i >= j)
+                or np.any(result.reason[i, j])):
+            raise ValueError("Regional comparisons require scorable pairs in roster order")
     if not len(i):
         raise ValueError("No scorable pairs")
     # Rows of the dense arrays are only the previously scorable pairs.
@@ -125,6 +131,13 @@ def regional_fit(panel, sums, result, func):
         wi = [k for k, w in enumerate(windows) if (w[0]-1)%3 == held]
         family, match = similarity(result, sums, held)
         a, b, peers = peer_matrix(func, i, j, family, match)
+        # Select peers in the full panel. For a targeted review only the
+        # endpoints and their selected peers need window statistics.
+        rows = slice(None)
+        di, dj, ti, tj = a, b, i, j
+        if pairs is not None:
+            rows = np.unique(np.concatenate((a, b, i, j)))
+            di, dj, ti, tj = (np.searchsorted(rows, x) for x in (a, b, i, j))
         print("Held", held, "recipient pairs", len(i), "distinct comparison pairs", len(a), flush=True)
         for mode in range(2):
             pred = result.predictions[held, mode]
@@ -133,9 +146,9 @@ def regional_fit(panel, sums, result, func):
                 donors = np.empty((3, len(a), len(chunk)), dtype=np.float32)
                 targets = np.empty((3, len(i), len(chunk)), dtype=np.float32)
                 for t, k in enumerate(chunk):
-                    for f, matrix in enumerate(window_stats(panel, windows[k], mode)):
-                        donors[f, :, t] = matrix[a, b]
-                        targets[f, :, t] = matrix[i, j]
+                    for f, matrix in enumerate(window_stats(panel, windows[k], mode, rows)):
+                        donors[f, :, t] = matrix[di, dj]
+                        targets[f, :, t] = matrix[ti, tj]
                 donors[2] *= pred[a, b, None]
                 change, supported = correction(peers, *donors)
                 expected = targets[2]*pred[i, j, None]

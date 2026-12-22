@@ -110,9 +110,9 @@ def main():
         start, separator, _ = notes.partition("<!-- end quick start -->")
         if not separator:
             raise ValueError("Missing end of the release quick start")
-        links = ("Read the [breakpoint guide](source/BREAKPOINTS.md) for the example, "
-                 "the [toolkit guide](source/GUIDE.md) for network searches and "
-                 "the [release notes](source/RELEASE.md) for the remaining examples.\n")
+        links = ("See the [Adaptive Kinship guide](source/adaptive_kinship/README.md) for "
+                 "the evidence and its limits, or the [release notes](source/RELEASE.md) "
+                 "for network searches and other examples.\n")
         (folder/"README.md").write_text(start+links, encoding="utf8")
         (folder/"SOURCE.txt").write_text("git "+commit+"\n"+"".join(
             f"{name}=={value}\n" for name,value in sorted(versions.items())), encoding="utf-8")

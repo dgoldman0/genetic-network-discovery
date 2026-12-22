@@ -12,6 +12,7 @@ from .panels import Panel, moments, write
 from .segment import compile_hmm, run_pair_hmm
 
 Z_MIN, TV_MIN, MAX_RATIO = 4.43, 2., .95
+MIN_OVERLAP, MIN_TV = 3000, 600
 
 
 @dataclass
@@ -106,7 +107,7 @@ def cross_fit(sums):
            (np.ptp(predictions[:, 1], axis=0) > .10)] = 4
     reason[unstable[:, None] | unstable[None, :]] = 3
     reason[weak[:, None] | weak[None, :]] = 2
-    reason[(ov[0] < 3000) | (ov[1] < 600)] = 1
+    reason[(ov[0] < MIN_OVERLAP) | (ov[1] < MIN_TV)] = 1
     np.fill_diagonal(reason, 1)
     branches, weights = consensus(trees)
     return Result(ov, adjustment, ratio, z, reason, predictions, members, nodes, history, quality,

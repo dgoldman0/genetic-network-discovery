@@ -95,6 +95,12 @@ def check_installs(source, packages, versions, wheelhouse):
                     "--archive", "demo/panel.npz", "--snp", "demo/markers.snp", "--out", "repeat")
                 check((work/"repeat/implementation.tsv").read_bytes() ==
                       (source/"adaptive_kinship/implementation.tsv").read_bytes(), "Adaptive implementation")
+                run(python, "-I", source/"adaptive_kinship/tests/synthetic_panel.py", "--family", "family")
+                run(bin_dir/"adaptive-kinship", "first-degree", "--roster", "family/panel.tsv",
+                    "--archive", "family/panel.npz", "--snp", "family/markers.snp",
+                    "--pair", "S08", "S10", "--pair", "S10", "S11", "--out", "review")
+                review = (work/"review/summary.tsv").read_text()
+                check("\tparent_child\t" in review and "\tsiblings\t" in review, "First-degree review")
                 run(python, "-IB", source/"examples/research_workflow.py", "workflow")
                 for stage in ("screen", "stability", "background"):
                     check((work/"workflow"/stage/"implementation.tsv").read_bytes() ==

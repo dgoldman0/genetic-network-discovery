@@ -37,7 +37,7 @@ module invocation (`--version` prints the package version). Commands marked
 
 | Console command | Module form | Mode | Purpose & detailed docs |
 |---|---|---|---|
-| `adaptive-kinship` | `python3 -B -m adaptive_kinship` | Read-only on inputs | Structure-aware pair screen, 20-seed stability, matched background ([adaptive_kinship/README.md](adaptive_kinship/README.md)) |
+| `adaptive-kinship` | `python3 -B -m adaptive_kinship` | Read-only on inputs | Structure-aware pair screen, 20-seed stability, matched background and first-degree review ([adaptive_kinship/README.md](adaptive_kinship/README.md)) |
 | `genetic-network` | `python3 -B -m genetic_network` | Read-only (preview / `placements` / `calibrate` / `reconsider`); stateful with `--state` | Dated `expand`, modern `place`, reassignment `calibrate`, `placements`, `reconsider`, and batch workers ([FORMAT.md](FORMAT.md)) |
 | `genetic-network-pedigrees` | `python3 -B -m genetic_network.pedigrees` | Read-only | Multi-hop intermediary search, group comparison, and dated trio feasibility ([PEDIGREES.md](PEDIGREES.md)) |
 | `genetic-network-loci` | `python3 -B -m genetic_network.loci` | Read-only | Chromosome-interval indexing, 3–4-person overlaps, and partner-switch junctions ([LOCI.md](LOCI.md), [BREAKPOINTS.md](BREAKPOINTS.md)) |
@@ -57,7 +57,8 @@ background peers. Screening leaves network records untouched.
 
 ```sh
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
-python3 -B adaptive_kinship/tests/synthetic_panel.py work/demo
+mkdir -p work
+python3 -B adaptive_kinship/tests/synthetic_panel.py --family work/demo
 cd work/demo
 
 adaptive-kinship screen --roster panel.tsv --archive panel.npz --snp markers.snp \
@@ -67,6 +68,21 @@ adaptive-kinship stability --roster panel.tsv --archive panel.npz --snp markers.
 adaptive-kinship background --roster panel.tsv --archive panel.npz --snp markers.snp \
     --out results/background --cache cache/background --workers 4
 ```
+
+When independent evidence supports first-degree kinship, compare a parent
+and child (S08 and S10 here) with full siblings (S10 and S11). Run this
+optional check from the same demo directory.
+
+```sh
+adaptive-kinship first-degree --roster panel.tsv --archive panel.npz --snp markers.snp \
+    --pair S08 S10 --pair S10 S11 --moments cache/moments.npz --out results/review
+```
+
+In `results/review/summary.tsv`, positive `delta` favors siblings and
+negative `delta` favors a parent and child. Compare both marker sets and
+the sensitivity ranges. Supply external runs of homozygosity with `--roh`
+to check their influence. The local copy probabilities assume full siblings
+and cannot establish segment boundaries.
 
 Review identity holds, transversion replication, allele balance, and dates
 before exporting accepted pairs into a portable [panel](FORMAT.md#input-panel)

@@ -5,7 +5,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from . import IMPLEMENTATION, __version__
-from . import adaptive, background, panels, stability
+from . import adaptive, background, first_degree_review, panels, stability
 
 
 def parser():
@@ -15,13 +15,19 @@ def parser():
     screen = modes.add_parser("screen", help="Fit the genome-wide screen and inspect flagged pairs")
     repeat = modes.add_parser("stability", help="Repeat regional segment checks with two marker selections")
     peers = modes.add_parser("background", help="Compare routed pairs with matched references")
-    for mode in (screen, repeat, peers):
+    first = modes.add_parser("first-degree", help="Review named first-degree candidates (experimental)",
+                             description="Compare full siblings with parent and child for nominated pairs. "
+                             "Review only. Local copy probabilities assume full siblings.")
+    first.add_argument("--pair", nargs=2, action="append", required=True, metavar=("A", "B"),
+                       help="Two primary genetic IDs with prior first-degree evidence. Repeat for more pairs.")
+    first.add_argument("--roh", type=Path, help="External runs of homozygosity TSV for a paired masking check")
+    for mode in (screen, repeat, peers, first):
         mode.add_argument("--roster", required=True, type=Path, help="Sample roster TSV")
         mode.add_argument("--archive", required=True, type=Path, help="Packed genotype NPZ")
         mode.add_argument("--snp", required=True, type=Path, help="Ordered GRCh37 marker map")
         mode.add_argument("--out", required=True, type=Path, help="Fresh directory of result tables")
         mode.add_argument("--replay", action="store_true", help="Compare with existing tables in --out")
-    for mode in (screen, repeat):
+    for mode in (screen, repeat, first):
         mode.add_argument("--moments", dest="cache", type=Path, help="Optional reusable statistics NPZ")
     for mode in (repeat, peers):
         mode.add_argument("--workers", type=int, choices=range(1, 17), metavar="N", default=1,
@@ -41,8 +47,8 @@ def run(args):
             raise ValueError("Keep the cache and output in separate locations")
         if args.mode == "background" and cache.exists() and not cache.is_dir():
             raise ValueError("Use a directory for --cache")
-        if args.mode != "background" and cache in (args.roster.resolve(), args.archive.resolve(),
-                                                    args.snp.resolve()):
+        inputs = [args.roster, args.archive, args.snp, getattr(args, "roh", None)]
+        if args.mode != "background" and cache in [p.resolve() for p in inputs if p]:
             raise ValueError("Use a separate file for --moments")
     manifest = out / "implementation.tsv"
     if args.replay:
@@ -65,6 +71,8 @@ def run(args):
                         raise ValueError(f"Replay mismatch in {path.name}")
     elif args.mode == "stability":
         stability.run(args)
+    elif args.mode == "first-degree":
+        first_degree_review.run(args)
     else:
         background.run(args)
     if args.replay:

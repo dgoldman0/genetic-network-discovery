@@ -97,6 +97,87 @@ pedigree or write network edges. Discovery requires independent evidence
 under its own measurement protocol. For a joint fit of three to six people,
 use the separate Genetic Kinship package.
 
+## Compare full siblings with a parent and child
+
+Use the experimental `first-degree` command when independent evidence
+already supports a first-degree relationship. The two histories predict
+the same average mismatch rate. They differ in where the mismatches fall.
+A parent and child share one copy throughout each autosome. Full siblings
+can share zero, one or two copies by descent (IBD0, IBD1 or IBD2).
+
+From the repository root, create two synthetic controls and review them
+in a single run. Repeat `--pair` with two primary genetic IDs for each
+candidate in a real panel. Keep the full panel for background estimation.
+
+```sh
+python3 adaptive_kinship/tests/synthetic_panel.py --family family
+OPENBLAS_NUM_THREADS=1 adaptive-kinship first-degree \
+    --roster family/panel.tsv --archive family/panel.npz --snp family/markers.snp \
+    --pair S08 S10 --pair S10 S11 --out review
+```
+
+Start with `review/summary.tsv`. For rows marked `conditional`, `delta` is
+the natural log likelihood for siblings minus that for a parent and child.
+S08 and S10 give a negative value. The siblings S10 and S11 give a positive
+one. The label `strong` means a likelihood ratio of at least 10 to 1 between
+these two histories. A mixture or a different relationship can also give
+a large ratio. Check identity, sample quality and chronology separately.
+
+* Compare all markers (`all`) with the transversion subset (`tv`). They
+  overlap, so keep their scores separate. The original quality and identity
+  holds still apply. The comparison excludes heterozygous calls and needs
+  at least 3,000 shared single-allele sites including 600 transversions
+  before spacing the markers. A stable segment is optional.
+* Check whether the sign changes when dropping one chromosome at a time
+  (`loco_min` to `loco_max`), choosing markers 20 more times (`draw_min` to
+  `draw_max`), or changing the background by ±5% or the allele error rate
+  to 1% or 2% (`perturbed_min` to `perturbed_max`). See `chromosomes.tsv` and
+  `sensitivity.tsv` for individual results. Each range spans the smallest
+  and largest scores observed in that check.
+* In `profile.tsv`, **all three probabilities assume full siblings**, even
+  when the parent–child model fits better. Each row gives the midpoint of
+  a complete 1-centimorgan (cM) bin, its marker count and the probabilities
+  of zero, one and two shared copies (`p0`, `p1`, `p2`). The last two
+  columns give the range of `p2` over the 20 selections. An empty bin
+  borrows information from elsewhere on the chromosome. With no markers on that chromosome,
+  `prior_only` gives 0.25, 0.50 and 0.25. Use these profiles to prioritize
+  follow-up. Summing `p2` would include sharing expected from the prior.
+
+### Check runs of homozygosity
+
+Long runs of homozygosity (ROH) can make a parent and child resemble
+siblings. Supply independently estimated runs with `--roh runs.tsv` using
+this tab-separated header and the same genetic map as the marker file.
+
+```text
+genetic_id	chrom	start_cm	end_cm
+S08	1	2.5	18.0
+```
+
+For each affected pair, the report keeps the original analysis and adds
+one that excludes sites in either person's runs after each marker selection.
+Intervals include the start and exclude the end. The background stays
+fixed. `roh_bin` describes the bin midpoint. Omitting `--roh` gives
+`unassessed`, and a supplied file with no runs for a pair gives
+`no_intervals`. Neither rules out homozygosity.
+
+### Model and limits
+
+The sibling model starts each autosome at the 1:2:1 proportions above.
+For each parent independently, whether siblings inherited the same copy
+changes with probability `(1 - exp(-0.04 d)) / 2` over a gap of `d` cM.
+For `k` shared copies the mismatch probability is `b (1 - k/4)`, where
+`b` is the regional background bounded to 0.005–0.495. The error checks
+allow each sampled allele to flip independently. Both histories use the
+same sites with a minimum spacing of 0.035 cM.
+
+In the [Viking study](https://github.com/dgoldman0/adna-cross-site-kinship/tree/43a2dad7a065800ed05e144a86f7678b07ceb184/35_ibd2),
+the model favored the recorded relationship for 25 of 25 first-degree
+comparisons. At the Rumin brothers' marker positions, a probability
+threshold of 0.80 recovered only 19.7% of simulated IBD2 length. The
+command leaves tract boundaries, pedigree assignment and network decisions
+to separate analyses.
+
 ## Python and provenance
 
 ```python

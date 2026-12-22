@@ -39,7 +39,7 @@ imputation, and pedigree tools, and its operating principles.
 | Package | What it does | Inputs & runtime |
 |---|---|---|
 | [Genetic Network Discovery](https://github.com/dgoldman0/genetic-network-discovery/blob/main/GUIDE.md) | Follows measured segments, searches dated family paths, indexes shared chromosome loci/junctions, and compares Y/mtDNA lineages | Portable `panel.jsonl` and optional evidence files · Python 3.10+ **standard library only** |
-| [Adaptive Kinship](https://github.com/dgoldman0/genetic-network-discovery/blob/main/adaptive_kinship/README.md) | Cross-fits background sharing, tests 20-seed marker stability, and ranks pairs against matched peers | Prepared genotype panel, roster, and genetic map · Linux, NumPy, SciPy, `gcc`, `g++` |
+| [Adaptive Kinship](https://github.com/dgoldman0/genetic-network-discovery/blob/main/adaptive_kinship/README.md) | Cross-fits background sharing, tests marker stability, ranks pairs against matched peers and offers an optional first-degree review | Prepared genotype panel, roster, and genetic map · Linux, NumPy, SciPy, `gcc`, `g++` |
 | [Genetic Kinship](https://github.com/dgoldman0/genetic-network-discovery/blob/main/genetic_kinship/README.md) | Fits joint 3–6-person pedigree models, compares local chromosome copies, and audits partner switches | Ordered single-allele marker observations (and optional Discovery panel) · Linux, NumPy, `g++` (C++17) |
 
 ## Quickstart

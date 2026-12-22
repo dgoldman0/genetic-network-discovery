@@ -1,4 +1,4 @@
-"""Exercise all three commands and the separate, read-only result comparison."""
+"""Exercise screening commands and the separate, read-only result comparison."""
 from contextlib import redirect_stdout, redirect_stderr
 from io import StringIO
 from pathlib import Path

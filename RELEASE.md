@@ -1,11 +1,10 @@
-# Genetic Network Discovery 0.8.2, Genetic Kinship 0.2.3 and Adaptive Kinship 0.1.0
+# Genetic Network Discovery 0.8.2, Genetic Kinship 0.2.3 and Adaptive Kinship 0.2.0
 
-Discovery can now search for changes of partner along a chromosome.
-Genetic Kinship compares explanations for those changes, shows their
-sensitivity to marker coverage and follows potential carriers on each
-side of a proposed core. These optional reports preserve the network
-and its existing decisions. See `source/BREAKPOINTS.md` in the combined
-archive for a worked example.
+Adaptive Kinship now compares full siblings with a parent and child for
+pairs that already have first-degree evidence. The experimental report
+shows how the comparison changes with marker choice, error assumptions
+and externally supplied runs of homozygosity. Screening thresholds,
+segment calls and network records stay unchanged.
 
 ## Install the toolkit
 
@@ -23,7 +22,7 @@ python3 -m venv .venv
 . .venv/bin/activate
 python3 -m pip install packages/genetic_network_discovery-0.8.2-py3-none-any.whl \
     packages/genetic_kinship-0.2.3-py3-none-any.whl \
-    packages/adaptive_kinship-0.1.0-py3-none-any.whl
+    packages/adaptive_kinship-0.2.0-py3-none-any.whl
 python3 -m pip check
 genetic-network --version
 genetic-network-pedigrees --version
@@ -45,7 +44,31 @@ at the repository root. The `network` and `kinship` extras select
 versions with the junction inventory and breakpoint review. The numerical
 array interfaces still work without Discovery.
 
+## Review two first-degree pairs
+
+From the extracted archive root, generate a synthetic family and compare
+the two possible histories for each pair.
+
+```sh
+python3 -B source/adaptive_kinship/tests/synthetic_panel.py --family family
+OPENBLAS_NUM_THREADS=1 adaptive-kinship first-degree \
+    --roster family/panel.tsv --archive family/panel.npz --snp family/markers.snp \
+    --pair S08 S10 --pair S10 S11 --out review
+```
+
+In `review/summary.tsv`, both marker sets favor a parent and child for S08
+and S10 (negative `delta`) and siblings for S10 and S11 (positive `delta`).
+The probabilities in `review/profile.tsv` assume full siblings for both
+pairs. They give experimental estimates of local sharing. The command
+does not assign a pedigree or call segments.
+
+<!-- end quick start -->
+
 ## Review a change of sharing
+
+Discovery can search for changes of partner along a chromosome. Genetic
+Kinship compares explanations for those changes and follows potential
+carriers on each side of a proposed core. See `source/BREAKPOINTS.md`.
 
 From the extracted archive root, run the synthetic four-person example.
 
@@ -56,8 +79,6 @@ OPENBLAS_NUM_THREADS=1 python3 -B source/examples/breakpoint_review.py work/part
 The inventory records two people matching the same partners. Inspect
 `work/partners/change/review.tsv` for the model comparison and
 `work/partners/core/carriers.tsv` for the groups on each side.
-
-<!-- end quick start -->
 
 ## Compare local chromosome copies
 
@@ -99,7 +120,7 @@ OPENBLAS_NUM_THREADS=1 adaptive-kinship stability --roster demo/panel.tsv \
 In `stability/pairs.tsv`, S00 and S01 have stable segment support.
 S02 and S03 remain a genome-wide lead. S04 and S05 require identity
 review. See `source/adaptive_kinship/README.md` for input formats,
-checkpoint use and background comparisons. The three commands leave
+checkpoint use and background comparisons. These analyses leave
 Discovery registers unchanged.
 
 ## Try the lineage search
@@ -162,6 +183,10 @@ measurement exchange, thresholds and placement priorities remain unchanged.
 A register continues to belong to one panel digest. Keep the same panel
 when resuming pending work. Installing or running Kinship cannot add a link
 or issue a network request.
+
+Adaptive Kinship records a new implementation digest with this release.
+Use the original package version to replay older results. Start a fresh
+background checkpoint directory when upgrading.
 
 The [backward search comparison](https://github.com/dgoldman0/adna-cross-site-kinship/tree/4f9a783bc6b0436f9ee9f1be7d7a84d3b447c447/19_backward_snowball)
 recovered 1,094 participant–burial pairs with the experimental ordering
