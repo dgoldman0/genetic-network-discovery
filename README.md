@@ -30,10 +30,9 @@ Prepared genotypes (AADR / EIGENSTRAT / 1240k)
 | `PRIMUS`, `BONSAI` | Multi-person pedigree reconstruction from diploid IBD estimates | [`Genetic Kinship`](https://github.com/dgoldman0/genetic-network-discovery/blob/main/genetic_kinship/README.md) compares competing 3–6-person histories (including 152 unordered trio trees) and local copy/partner-switch hypotheses directly on sparse single-allele markers |
 | Per-excavation tables | Isolated site-level kinship lists | [`Genetic Network Discovery`](https://github.com/dgoldman0/genetic-network-discovery/blob/main/GUIDE.md) links reviewed panels across studies into versioned JSONL graphs for dated multi-hop search, single-hop modern–historical placement, locus/junction indexing, and Y/mtDNA branch search |
 
-**Scope boundaries:** The toolkit does not call genotypes from raw BAMs, phase
-or impute diploid genomes, auto-promote unreviewed leads into a network, or
-assign population ancestry, recombination breakpoints, or ancestral dates from
-segment overlaps or shared uniparental labels alone.
+See [SCOPE.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/SCOPE.md)
+for what each package owns, how the toolkit pairs with specialist alignment,
+imputation, and pedigree tools, and its operating principles.
 
 ## Packages
 
@@ -78,6 +77,7 @@ for individual installs, CLI commands, SQLite registers, and verification.
 
 | Resource | Covers |
 |---|---|
+| [SCOPE.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/SCOPE.md) | Package responsibilities, handoffs with specialist aDNA tools, and operating principles |
 | [GUIDE.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/GUIDE.md) | Installation options, CLI commands, search registers, batch workers, and verification |
 | [RESEARCH_WORKFLOW.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/RESEARCH_WORKFLOW.md) | Step-by-step walkthrough across Adaptive Kinship, Discovery, and Genetic Kinship |
 | [FORMAT.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/FORMAT.md) | Portable `schema: 1` JSONL panel, evidence, return, and worker schemas |
