@@ -8,14 +8,14 @@ help distinguish these alternatives. The path calculation shows how the
 answers change as relatives enter the fit.
 
 The package runs on its own. Its optional network command uses Genetic
-Network Discovery 0.6, 0.7 or 0.8 to check a panel, evaluate roles and dates, and
+Network Discovery to check a panel, evaluate roles and dates, and
 compare a wider set of three-person histories. The separate
-[local copy comparison](../LOCI.md) uses two to four people. It accepts
-an inventory from Discovery 0.8.1 or explicit chromosome windows.
+[local copy comparison](https://github.com/dgoldman0/genetic-network-discovery/blob/main/LOCI.md) uses two to four people. It accepts
+an inventory from Discovery 0.8.1 or later, or explicit chromosome windows.
 All commands produce reports for review and leave networks and work
 registers unchanged.
 
-The [research workflow](../RESEARCH_WORKFLOW.md) starts with an Adaptive
+The [research workflow](https://github.com/dgoldman0/genetic-network-discovery/blob/main/RESEARCH_WORKFLOW.md) starts with an Adaptive
 Kinship screen and follows a trio through Discovery into a joint fit.
 It shows why the fit needs the original marker calls and how to interpret
 a result when the two pairwise comparisons leave several histories tied.
@@ -31,7 +31,7 @@ root, install the numerical package alone with
 python3 -m pip install ./genetic_kinship
 ```
 
-For the network commands in the [combined release](../RELEASE.md), install
+For the network commands in the [combined release](https://github.com/dgoldman0/genetic-network-discovery/blob/main/RELEASE.md), install
 the two local packages together with
 
 ```sh
@@ -42,14 +42,14 @@ Installing the repository root alone installs only Discovery, which uses the
 Python standard library. The commands below also work from the repository
 root when the dependencies are present. The installed `genetic-kinship`
 command is equivalent to `python3 -m genetic_kinship`. Check this release
-with `genetic-kinship --version`, which reports `genetic-kinship 0.2.2`.
+with `genetic-kinship --version`, which reports `genetic-kinship 0.2.3`.
 
 ## Compare local chromosome copies
 
 `genetic-kinship copies` accepts marker arrays with physical positions.
 Use `--locus INVENTORY ID` for a Discovery interval or repeat
 `--window CHROM LO_CM HI_CM` for adjacent windows. The
-[worked example](../LOCI.md#try-the-two-commands-together) checks
+[worked example](https://github.com/dgoldman0/genetic-network-discovery/blob/main/LOCI.md#try-the-two-commands-together) checks
 all six pairs and all four triples, then compares 45 assignments
 conditional on a recorded parent and child. The array interface
 `compare_copies(data, [(chrom, lo, hi)], parent_child=True, split_bp=position)`
@@ -57,6 +57,23 @@ works without Discovery and assumes that column order. It returns
 tables of log scores, quarter omissions and results on each side
 of the optional split. The study supplies the reference counts,
 identity checks and pedigree assumptions when using the array interface.
+
+With a recorded parent and child first, `--check-order` adds a comparison
+of the two possible orders of the other people. The existing family
+model allows the fourth person to share the child's other copy. The
+third person has a different role. The sign of the common-copy
+advantage can depend on which person takes each role.
+
+## Review a change of partner
+
+Use `genetic-kinship breakpoints` with Discovery 0.8.2 or later to
+compare a direct switch with a gap, an overlap, or continued sharing.
+The [breakpoint guide](https://github.com/dgoldman0/genetic-network-discovery/blob/main/BREAKPOINTS.md) covers observation files,
+participant and marker checks, and a worked example. The array calls
+`review_breakpoints(data, window)` and `review_carriers(data, core)`
+also run with Kinship alone. Both take an autosome and half-open
+genetic bounds as a triple. The second assumes a shared core and
+examines subsets on either side. Neither assigns a crossover or an age.
 
 ## Try a family without a network
 
@@ -272,7 +289,7 @@ The comparison accepts three to six observed people, at most 32 people
 per pedigree including unsampled ancestors, 128 histories and 4,096
 inheritance states summed over histories. It checks ancestry and
 observation order. The caller chooses hypotheses and checks identities,
-roles and dates. The [synthetic pilot](../applications/complex_kinship/README.md)
+roles and dates. The [synthetic pilot](https://github.com/dgoldman0/genetic-network-discovery/blob/main/applications/complex_kinship/README.md)
 illustrates how several histories can remain plausible. This interface
 is separate from both commands.
 
@@ -310,7 +327,7 @@ score contributions.
 
 The two selections overlap, and agreement cannot establish a probability
 that a history is true. All outcomes stay `review_only`. The
-[fifth-relative experiment](../applications/complex_kinship/fifth_relative/README.md)
+[fifth-relative experiment](https://github.com/dgoldman0/genetic-network-discovery/blob/main/applications/complex_kinship/fifth_relative/README.md)
 measures the consequences of this rule on simulated families.
 
 ### Tests

@@ -12,6 +12,11 @@ register and measurement queue unchanged. The search uses the panel's
 minimum overlap. Neither the number of matches nor the local marker
 scores yield an ancestral date.
 
+For adjacent or partially overlapping segments, use the optional
+[junction search and breakpoint review](BREAKPOINTS.md). It compares
+the evidence along a chromosome even when the two partners have
+no measured link to each other.
+
 ## Search a public panel
 
 From the repository root with Python 3.10 or later, run
@@ -181,6 +186,11 @@ have no common copy.
   representative labels. Check the full assignment table for ties.
 * `flanks.tsv` gives the optional split results. `summary.tsv` identifies
   the observations, release, people and review mode.
+* With `--parent-child --check-order`, `order.tsv` compares the original
+  common-copy advantage with the advantage after swapping columns 3
+  and 4 on the same markers. Only the fourth role can share the child's
+  other copy. The `reversed` flag identifies opposite signs. A zero
+  advantage is a tie. Omit the option for the original tables.
 
 The scores sum marker contributions and can reuse correlated observations.
 They describe sensitivity to the listed copy assignments. They cannot

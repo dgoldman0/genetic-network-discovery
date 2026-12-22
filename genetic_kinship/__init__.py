@@ -43,3 +43,15 @@ def compare_copies(data, windows, *, parent_child=False, split_bp=None):
     """
     from .copies import compare
     return compare(data, windows, parent_child=parent_child, split_bp=split_bp)
+
+
+def review_breakpoints(data, window):
+    """Review partner changes for column one across a supplied (chrom, start_cm, end_cm)."""
+    from .breakpoints import compare
+    return compare(data, window)
+
+
+def review_carriers(data, core):
+    """Review surviving subsets outside a supplied (chrom, start_cm, end_cm) shared core."""
+    from .carriers import compare
+    return compare(data, core)

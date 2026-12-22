@@ -105,7 +105,15 @@ def main():
         print(f"Building from {commit}", flush=True)
         versions = build(source, packages, epoch)
         check_installs(source, packages, versions, args.wheelhouse)
-        shutil.copyfile(source/"RELEASE.md", folder/"README.md")
+        # Keep the entry point short and its links relative to the extracted zip.
+        notes = (source/"RELEASE.md").read_text(encoding="utf8")
+        start, separator, _ = notes.partition("<!-- end quick start -->")
+        if not separator:
+            raise ValueError("Missing end of the release quick start")
+        links = ("Read the [breakpoint guide](source/BREAKPOINTS.md) for the example, "
+                 "the [toolkit guide](source/GUIDE.md) for network searches and "
+                 "the [release notes](source/RELEASE.md) for the remaining examples.\n")
+        (folder/"README.md").write_text(start+links, encoding="utf8")
         (folder/"SOURCE.txt").write_text("git "+commit+"\n"+"".join(
             f"{name}=={value}\n" for name,value in sorted(versions.items())), encoding="utf-8")
         name = (f"genetic-network-discovery-{versions['genetic-network-discovery']}"

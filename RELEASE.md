@@ -1,20 +1,11 @@
-# Genetic Network Discovery 0.8.1, Genetic Kinship 0.2.2 and Adaptive Kinship 0.1.0
+# Genetic Network Discovery 0.8.2, Genetic Kinship 0.2.3 and Adaptive Kinship 0.1.0
 
-Discovery 0.8.1 adds a read-only chromosome inventory. See `LOCI.md`
-in the source tree for the interface and worked example.
-Genetic Kinship 0.2.2 can compare local copies in up to four people,
-including a recorded parent and child. Both tools export evidence for
-review. Adaptive Kinship retains its existing screening thresholds.
-
-Discovery 0.8.0 adds a read-only search for Y and mitochondrial lineages.
-It can find people who share a reported branch even when neither has a
-measured autosomal segment. A separate trio review shows which family
-histories require a particular line of transmission. A shared branch
-alone gives no relationship degree or date of common ancestry.
-
-Genetic Kinship 0.2.1 adds an optional [unordered trio comparison](genetic_kinship/README.md#when-any-of-the-three-people-could-be-in-the-middle).
-It scores 152 distinct family trees on the same observations when the
-middle person is unknown. Ordered fits retain their original templates.
+Discovery can now search for changes of partner along a chromosome.
+Genetic Kinship compares explanations for those changes, shows their
+sensitivity to marker coverage and follows potential carriers on each
+side of a proposed core. These optional reports preserve the network
+and its existing decisions. See `source/BREAKPOINTS.md` in the combined
+archive for a worked example.
 
 ## Install the toolkit
 
@@ -30,8 +21,8 @@ local wheels in a new environment.
 sha256sum -c SHA256SUMS
 python3 -m venv .venv
 . .venv/bin/activate
-python3 -m pip install packages/genetic_network_discovery-0.8.1-py3-none-any.whl \
-    packages/genetic_kinship-0.2.2-py3-none-any.whl \
+python3 -m pip install packages/genetic_network_discovery-0.8.2-py3-none-any.whl \
+    packages/genetic_kinship-0.2.3-py3-none-any.whl \
     packages/adaptive_kinship-0.1.0-py3-none-any.whl
 python3 -m pip check
 genetic-network --version
@@ -50,9 +41,23 @@ command. The archive contains the three project distributions. The
 installation environment supplies the third-party binaries.
 
 For a source checkout, run `python3 -m pip install . ./genetic_kinship ./adaptive_kinship`
-at the repository root. The optional `network` dependency in this Kinship
-build accepts Discovery 0.6, 0.7 and 0.8 for existing pedigree fits.
-Use Discovery 0.8.1 for the chromosome inventory and its locus IDs.
+at the repository root. The `network` and `kinship` extras select
+versions with the junction inventory and breakpoint review. The numerical
+array interfaces still work without Discovery.
+
+## Review a change of sharing
+
+From the extracted archive root, run the synthetic four-person example.
+
+```sh
+OPENBLAS_NUM_THREADS=1 python3 -B source/examples/breakpoint_review.py work/partners
+```
+
+The inventory records two people matching the same partners. Inspect
+`work/partners/change/review.tsv` for the model comparison and
+`work/partners/core/carriers.tsv` for the groups on each side.
+
+<!-- end quick start -->
 
 ## Compare local chromosome copies
 

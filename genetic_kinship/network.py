@@ -14,18 +14,25 @@ from .inference import winners
 from .review import review
 
 
-def _location(location, panel, records, ids):
-    """Bind a selected exported interval to this panel, evidence and unordered group."""
+def _inventory(folder, panel, records):
     try:
-        from genetic_network.loci import digest, locus_id
+        from genetic_network.loci import digest
     except ImportError as exc:
         raise ValueError("Upgrade Discovery to a version with the loci command") from exc
-    from genetic_network.model import Span
-    folder, key = location
     with (Path(folder)/"summary.tsv").open(encoding="utf8", newline="") as f:
         summary, = csv.DictReader(f, delimiter="\t")
-    if summary["release"] != panel.digest or summary["evidence_sha256"] != digest(records):
+    if (summary["release"] != panel.digest or summary["build"] != panel.build
+            or summary["evidence_sha256"] != digest(records)):
         raise ValueError("Use the same panel and pedigree evidence as the inventory")
+    return summary
+
+
+def _location(location, panel, records, ids):
+    """Bind a selected exported interval to this panel, evidence and unordered group."""
+    folder, key = location
+    _inventory(folder, panel, records)
+    from genetic_network.loci import locus_id
+    from genetic_network.model import Span
     with (Path(folder)/"loci.tsv").open(encoding="utf8", newline="") as f:
         matches = [r for r in csv.DictReader(f, delimiter="\t") if r["locus"] == key]
     if len(matches) != 1:
@@ -40,8 +47,48 @@ def _location(location, panel, records, ids):
                       first_bp=span.start_bp, last_bp=span.end_bp)
 
 
-def run_copies(args, data, meta):
-    from .copies import compare
+def _junction(location, panel, records, ids):
+    from genetic_network.model import Span, number
+    try:
+        from genetic_network.junctions import geometry, junction_id
+    except ImportError as exc:
+        raise ValueError("Junctions require Discovery 0.8.2 or newer") from exc
+    folder, key = location
+    summary = _inventory(folder, panel, records)
+    with (Path(folder)/"junctions.tsv").open(encoding="utf8", newline="") as f:
+        matches = [r for r in csv.DictReader(f, delimiter="\t") if r["junction"] == key]
+    if len(matches) != 1:
+        raise ValueError("Expected one matching junction")
+    row = matches[0]
+    people = [row[k] for k in ("focal", "left", "right")]
+    if ids[:3] != people:
+        raise ValueError("Supply the focal person, left partner and right partner in that order")
+    hidden = {tuple(p) for p in decode(summary["hidden"])}
+    if any(p in hidden for p in combinations(sorted(ids), 2)):
+        raise ValueError("Hidden pair in junction review")
+
+    def arm(name):
+        span = Span.parse([int(row["chrom"]), int(row[name+"_start_bp"]), int(row[name+"_end_bp"]),
+                           row[name+"_start_cm"], row[name+"_end_cm"]])
+        return span, row[name+"_ref"]
+
+    left, right = arm("left"), arm("right")
+    a, b = left[0], right[0]
+    gap = geometry(a, b)
+    if (row["basis"] not in ("measured", "screen") or gap is None
+            or number(row["gap_cm"]) != gap
+            or row["geometry"] != ("gap" if gap > 0 else "overlap" if gap < 0 else "touch")
+            or [int(row["first_bp"]), int(row["last_bp"])] != sorted([a.end_bp, b.start_bp])
+            or gap > number(summary["max_gap_cm"]) or min(a.length, b.length) < panel.minimum
+            or key != junction_id(panel, row["basis"], row["source"] or None, people, left, right)):
+        raise ValueError("Junction coordinates or witnesses do not match the inventory")
+    span = Span(a.chrom, a.start_bp, b.end_bp, a.start_cm, b.end_cm)
+    return span, dict(junction=key, basis=row["basis"], source=row["source"],
+                      left_ref=left[1], right_ref=right[1], left_end_cm=str(a.end_cm),
+                      right_start_cm=str(b.start_cm), first_bp=a.start_bp, last_bp=b.end_bp)
+
+
+def _local_input(args, meta):
     panel = Panel.read(args.panel)
     records = ([decode(line) for line in args.evidence.read_text(encoding="utf-8").splitlines()]
                if args.evidence else [])
@@ -52,6 +99,37 @@ def run_copies(args, data, meta):
             raise ValueError("Identity hold in local comparison")
     if meta["release"] != panel.digest or meta["assays"] != [panel.people[x]["assay"] for x in ids]:
         raise ValueError("Observation release, people or assays do not match the panel")
+    return panel, records, layer
+
+
+def run_breakpoints(args, data, meta):
+    from . import breakpoints, carriers
+    panel, records, _ = _local_input(args, meta)
+    bounds, origin = None, dict(basis="manual")
+    if args.junction or args.locus:
+        select = _junction if args.junction else _location
+        span, origin = select(args.junction or args.locus, panel, records, args.people)
+        window = (span.chrom, span.start_cm, span.end_cm)
+        bounds = (span.start_bp, span.end_bp)
+    else:
+        c, lo, hi = args.window or args.core
+        window = (int(c), float(lo), float(hi))
+    mode = carriers if args.core or args.locus else breakpoints
+    tables = mode.compare(data, window, bounds=bounds)
+    summary = dict(meta, assays=encode(meta["assays"]), people=encode(args.people), build=panel.build,
+                   evidence_sha256=sha256(encode(sorted(map(encode, records))).encode()).hexdigest(),
+                   chrom=window[0], start_cm=str(window[1]), end_cm=str(window[2]),
+                   analysis="assumed_core" if mode is carriers else "partner_change",
+                   status="review_only", **origin)
+    tables["summary"] = ([summary], None)
+    export(tables, args.out)
+    print(encode(summary))
+
+
+def run_copies(args, data, meta):
+    from .copies import compare
+    panel, records, layer = _local_input(args, meta)
+    ids = args.people
     if args.parent_child:
         record = layer.evidence.get(layer.check(*ids[:2]), {})
         if record.get("evidence") != "parent_child" or record.get("parent") != ids[0]:
@@ -68,6 +146,22 @@ def run_copies(args, data, meta):
                    evidence_sha256=sha256(encode(sorted(map(encode, records))).encode()).hexdigest(),
                    split_bp=args.split_bp,
                    status="review_only", parent_child=int(args.parent_child), **origin)
+    if args.check_order:
+        swapped = dict(data, calls=data["calls"][:, [0, 1, 3, 2]])
+        other = compare(swapped, windows, parent_child=True, bounds=bounds, split_bp=args.split_bp)
+        rows = []
+        for table in ("checks", "flanks"):
+            if table not in tables:
+                continue
+            for a, b in zip(tables[table][0], other[table][0], strict=True):
+                if a["comparison"] == "parent_child":
+                    x, y = a["difference"], b["difference"]
+                    rows.append(dict(chrom=a["chrom"], start_cm=a["start_cm"], end_cm=a["end_cm"],
+                                     markers=a["markers"], observed=a["observed"], omit=a.get("omit"),
+                                     side=a.get("side"), original=x, swapped=y,
+                                     reversed="NA" if x == "NA" else int(x*y < 0)))
+        tables["order"] = (rows, None)
+        summary["check_order"] = 1
     tables["summary"] = ([summary], None)
     export(tables, args.out)
     print(encode(summary))

@@ -77,7 +77,7 @@ def standalone(args, data, meta, start):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="genetic-kinship", description=__doc__)
-    parser.add_argument("--version", action="version", version="genetic-kinship 0.2.2")
+    parser.add_argument("--version", action="version", version="genetic-kinship 0.2.3")
     modes = parser.add_subparsers(dest="mode", required=True)
     path = modes.add_parser("path", help="Fit an assumed parent-child path without a network")
     network = modes.add_parser("network", help="Check a Discovery panel and fit a trio or reviewed path")
@@ -90,6 +90,8 @@ def main(argv=None):
     copies.add_argument("--people", nargs="+", required=True, help="Two to four people in observation order")
     copies.add_argument("--parent-child", action="store_true",
                         help="Also compare four people with a recorded parent and child first")
+    copies.add_argument("--check-order", action="store_true",
+                        help="With --parent-child, also check the two additional people in reverse order")
     copies.add_argument("--evidence", type=Path, help="Panel-bound family roles and identity holds")
     copies.add_argument("--split-bp", type=int, help="Compare the two sides of one window at this base")
     copies.add_argument("--observations", type=Path, required=True, help="Unspaced NPZ with bp positions")
@@ -97,6 +99,22 @@ def main(argv=None):
     region = copies.add_mutually_exclusive_group(required=True)
     region.add_argument("--window", nargs=3, action="append", metavar=("CHROM", "LO_CM", "HI_CM"))
     region.add_argument("--locus", nargs=2, metavar=("INVENTORY", "ID"), help="A Discovery locus")
+    change = modes.add_parser("breakpoints", help="Review competing explanations for changes in sharing")
+    change.add_argument("panel", type=Path)
+    change.add_argument("--people", nargs="+", required=True,
+                        help="Focal person and two or three partners, or three or four proposed carriers")
+    change.add_argument("--evidence", type=Path, help="Panel-bound roles and identity holds")
+    change.add_argument("--observations", type=Path, required=True, help="Unspaced NPZ with bp positions")
+    change.add_argument("--out", type=Path, required=True, help="New output directory")
+    choice = change.add_mutually_exclusive_group(required=True)
+    choice.add_argument("--window", nargs=3, metavar=("CHROM", "LO_CM", "HI_CM"),
+                        help="Compare changes of partner across this interval")
+    choice.add_argument("--junction", nargs=2, metavar=("INVENTORY", "ID"),
+                        help="Use a Discovery junction in focal, left, right order")
+    choice.add_argument("--core", nargs=3, metavar=("CHROM", "LO_CM", "HI_CM"),
+                        help="Follow possible carriers outward from a supplied shared core")
+    choice.add_argument("--locus", nargs=2, metavar=("INVENTORY", "ID"),
+                        help="Use a Discovery locus as the assumed shared core")
     for command in (path, network):
         command.add_argument("--trio", required=True, nargs=3, metavar=("A", "B", "C"))
         command.add_argument("--path", nargs="+", metavar="PERSON",
@@ -107,21 +125,29 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.out.exists():
         parser.error("Use a fresh output directory")
-    if args.mode != "copies" and args.path and not 4 <= len(args.path) <= 6:
+    if args.mode in ("network", "path") and args.path and not 4 <= len(args.path) <= 6:
         parser.error("Supply a path of four to six distinct people")
     run = standalone
-    if args.mode in ("network", "copies"):
+    if args.mode in ("network", "copies", "breakpoints"):
         if args.mode == "network" and args.path and args.unordered:
             parser.error("--unordered requires a trio without --path")
         try:
-            from .network import run, run_copies
+            from .network import run, run_copies, run_breakpoints
         except ModuleNotFoundError as exc:
             if (exc.name or "").partition(".")[0] != "genetic_network":
                 raise
             parser.error(f"The {args.mode} command requires genetic-network-discovery. "
                          "Install genetic-kinship[network] to include it.")
     try:
+        if args.mode == "breakpoints":
+            if len(args.people) not in (3, 4) or len(set(args.people)) != len(args.people):
+                raise ValueError("Supply three or four distinct people")
+            data, meta = load(args.observations, args.people)
+            run_breakpoints(args, data, meta)
+            return
         if args.mode == "copies":
+            if args.check_order and not args.parent_child:
+                raise ValueError("--check-order requires --parent-child")
             if not 2 <= len(args.people) <= 4 or len(set(args.people)) != len(args.people):
                 raise ValueError("Supply two to four distinct people")
             data, meta = load(args.observations, args.people)

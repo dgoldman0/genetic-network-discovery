@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "genetic-kinship"
-version = "0.2.2"
-description = "Joint autosomal inheritance models for three to six observed relatives"
+version = "0.2.3"
+description = "Local chromosome sharing and joint autosomal inheritance models for two to six people"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -13,7 +13,7 @@ requires-python = ">=3.10"
 dependencies = ["numpy>=1.23"]
 
 [project.optional-dependencies]
-network = ["genetic-network-discovery>=0.6,<0.9"]
+network = ["genetic-network-discovery>=0.8.2,<0.9"]
 
 [project.scripts]
 genetic-kinship = "genetic_kinship.__main__:main"

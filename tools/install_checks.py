@@ -69,7 +69,9 @@ def check_installs(source, packages, versions, wheelhouse):
                       and report["routes"] == 5 and report["origins"] == 5, "Public placement")
                 run(bin_dir/"genetic-network-pedigrees", panel, "--chains", "--out", work/"paths")
                 check((work/"paths/candidates.tsv").stat().st_size > 0, "Chain report")
-                loci = json.loads(run(bin_dir/"genetic-network-loci", panel, "--out", work/"inventory"))
+                loci = json.loads(run(bin_dir/"genetic-network-loci", panel, "--junctions", "2",
+                                      "--out", work/"inventory"))
+                check(loci["junctions"] == 2 and loci["recurrences"] == 0, "Partner changes")
                 check((loci["measured"], loci["pairs"], loci["triples"], loci["screened"]) == (139,139,1,0),
                       "Public locus inventory")
                 example = source/"examples/lineages"
@@ -86,6 +88,7 @@ def check_installs(source, packages, versions, wheelhouse):
             if mode in ("network-extra", "all"):
                 run(python, "-I", "-c", "from genetic_kinship.network import run")
                 run(python, "-IB", source/"examples/locus_review.py", "locus-demo")
+                run(python, "-IB", source/"examples/breakpoint_review.py", "partners")
             if mode == "all":
                 run(python, "-I", source/"adaptive_kinship/tests/synthetic_panel.py", "demo")
                 run(bin_dir/"adaptive-kinship", "stability", "--roster", "demo/panel.tsv",

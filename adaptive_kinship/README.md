@@ -7,7 +7,7 @@ selections test whether both the full marker set and transversions support
 the same interval. A separate comparison measures how often similar pairs
 in the panel give a signal as strong as the one under review.
 
-The [research workflow](../RESEARCH_WORKFLOW.md) follows two screened pairs
+The [research workflow](https://github.com/dgoldman0/genetic-network-discovery/blob/main/RESEARCH_WORKFLOW.md) follows two screened pairs
 into a Discovery search and a joint family fit. It shows how a study can
 retain a lead when the available reference pairs limit its interpretation.
 

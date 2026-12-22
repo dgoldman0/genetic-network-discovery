@@ -7,7 +7,7 @@ import sqlite3
 
 from . import __version__
 from .chronology import NA, calendar, inventory, read_dates
-from .model import Panel, Span, decode, encode, label, require
+from .model import Panel, Span, decode, encode, label, number, require
 from .pedigrees.search import Layer
 from .workflow import SPAN, coords, export
 
@@ -110,7 +110,7 @@ def _groups(edges, minimum, max_size):
 
 
 def report(panel, *, records=(), dates=(), state=None, hide=(), blocks=(), screens=(),
-           region=None, max_size=4, independent=False):
+           region=None, max_size=4, independent=False, junctions=None):
     """Return exportable review tables. A region selects by overlap without clipping the evidence."""
     require(type(max_size) is int and 2 <= max_size <= 4, "Choose a maximum size of 2, 3 or 4")
     if region is not None:
@@ -131,7 +131,10 @@ def report(panel, *, records=(), dates=(), state=None, hide=(), blocks=(), scree
     counts = defaultdict(int)
     windows = defaultdict(lambda: defaultdict(list))
     intervals, groups = [], []
-    for basis, source, a, b, span, ref in _intervals(layer, screens):
+    evidence = _intervals(layer, screens)
+    if junctions is not None:
+        evidence = list(evidence)
+    for basis, source, a, b, span, ref in evidence:
         if not overlaps(span):
             continue
         counts[a] += 1
@@ -180,8 +183,15 @@ def report(panel, *, records=(), dates=(), state=None, hide=(), blocks=(), scree
                    screened=sum(r["basis"] == "screen" for r in intervals),
                    **{name: sum(r["size"] == n for r in groups)
                       for n, name in enumerate(("pairs", "triples", "quartets"), 2)})
-    return {"summary": ([summary], None), "intervals": (intervals, INTERVAL),
-            "people": (members, PERSON), "loci": (groups, LOCUS)}
+    tables = {"summary": ([summary], None), "intervals": (intervals, INTERVAL),
+              "people": (members, PERSON), "loci": (groups, LOCUS)}
+    if junctions is not None:
+        from .junctions import report as changes
+        maximum = number(junctions)
+        extra = changes(layer, evidence, families, times, independent, region, maximum)
+        summary.update(max_gap_cm=str(maximum), **{name: len(rows) for name, (rows, _) in extra.items()})
+        tables.update(extra)
+    return tables
 
 
 def _read(path):
@@ -198,6 +208,8 @@ def main(argv=None):
     cli.add_argument("panel", type=Path)
     cli.add_argument("--region", nargs=3, type=int, metavar=("CHROM", "FIRST_BP", "LAST_BP"))
     cli.add_argument("--max-size", type=int, choices=(2, 3, 4), default=4)
+    cli.add_argument("--junctions", metavar="MAX_GAP_CM",
+                     help="Also compare changing partners with overlaps or gaps up to this many cM")
     cli.add_argument("--independent", action="store_true", help="One person per family block in each group")
     cli.add_argument("--evidence", type=Path, help="Panel-bound pedigree evidence and identity holds")
     cli.add_argument("--dates", type=Path, help="Reviewed calendar overrides in TSV")
@@ -212,7 +224,8 @@ def main(argv=None):
         require(args.blocks is None or blocks, "Empty family file")
         tables = report(Panel.read(args.panel), records=_read(args.evidence), dates=read_dates(args.dates),
                         state=args.state, hide=args.hide, blocks=blocks, screens=_read(args.screens),
-                        region=args.region, max_size=args.max_size, independent=args.independent)
+                        region=args.region, max_size=args.max_size, independent=args.independent,
+                        junctions=args.junctions)
         export(tables, args.out)
         print(encode(tables["summary"][0][0]))
     except (ValueError, TypeError, KeyError, OSError, sqlite3.Error) as exc:
