@@ -1,4 +1,9 @@
-# Genetic Network Discovery 0.8.0 with Genetic Kinship 0.2.0
+# Genetic Network Discovery 0.8.0, Genetic Kinship 0.2.0 and Adaptive Kinship 0.1.0
+
+This three-package build adds Adaptive Kinship for pairwise screening of
+prepared genotype panels. Its wheel runs independently. The archive name
+includes all three versions to distinguish it from the earlier two-package
+archive of Discovery 0.8.0.
 
 Discovery 0.8.0 adds a read-only search for Y and mitochondrial lineages.
 It can find people who share a reported branch even when neither has a
@@ -13,11 +18,11 @@ Its numerical code and family scores are unchanged.
 ## Install the toolkit
 
 Use Python 3.10 or later. The combined installation needs Linux, NumPy
-1.23 or later and a C++17 compiler named `g++`. Pip installs NumPy as
-needed. The Kinship wheel contains the C++ source and compiles the
-calculation in temporary storage when a fit runs.
+1.23 or later, SciPy 1.9 or later, `gcc` and a C++17 compiler named
+`g++`. Pip installs the Python dependencies. The numerical wheels
+include native sources and compile them in temporary storage at run time.
 
-From the extracted archive directory, verify the files and install both
+From the extracted archive directory, verify the files and install all three
 local wheels in a new environment.
 
 ```sh
@@ -25,32 +30,51 @@ sha256sum -c SHA256SUMS
 python3 -m venv .venv
 . .venv/bin/activate
 python3 -m pip install packages/genetic_network_discovery-0.8.0-py3-none-any.whl \
-    packages/genetic_kinship-0.2.0-py3-none-any.whl
+    packages/genetic_kinship-0.2.0-py3-none-any.whl \
+    packages/adaptive_kinship-0.1.0-py3-none-any.whl
 python3 -m pip check
 genetic-network --version
 genetic-network-pedigrees --version
 genetic-network-lineages --version
 genetic-kinship --version
+adaptive-kinship --version
 ```
 
 To use a single package, pass only its wheel to pip. Discovery alone runs
-with the Python standard library. To install both offline, place a NumPy
-wheel compatible with your Python and platform in a separate directory
+with the Python standard library. To install all three offline, place NumPy
+and SciPy wheels compatible with your Python and platform in a separate directory
 and add `--no-index --find-links /path/to/dependencies` to the pip install
-command. The archive ships the two project distributions. It leaves the
-choice of NumPy binary to the installation environment.
+command. The archive contains the three project distributions. The
+installation environment supplies the third-party binaries.
 
-For a source checkout, run `python3 -m pip install '.[kinship]' ./genetic_kinship`
+For a source checkout, run `python3 -m pip install . ./genetic_kinship ./adaptive_kinship`
 at the repository root. The optional `network` dependency in this Kinship
 build accepts Discovery 0.6, 0.7 and 0.8. The Kinship wheel in the earlier
 0.7.0 archive has the same filename and excludes Discovery 0.8 from
 that dependency. Use the wheels from this archive together in a fresh
 environment. The checksums distinguish the builds.
 
+## Screen a synthetic panel
+
+From the extracted archive directory, create a 32-person panel and test
+whether repeated marker selections support the same segment.
+
+```sh
+python3 source/adaptive_kinship/tests/synthetic_panel.py demo
+OPENBLAS_NUM_THREADS=1 adaptive-kinship stability --roster demo/panel.tsv \
+    --archive demo/panel.npz --snp demo/markers.snp --out stability
+```
+
+In `stability/pairs.tsv`, S00 and S01 have stable segment support.
+S02 and S03 remain a genome-wide lead. S04 and S05 require identity
+review. See `source/adaptive_kinship/README.md` for input formats,
+checkpoint use and background comparisons. The three commands leave
+Discovery registers unchanged.
+
 ## Try the lineage search
 
 From the extracted archive directory, run the following synthetic examples
-with Discovery alone or with both packages installed.
+with Discovery alone or with all three packages installed.
 
 ```sh
 d=source/examples/lineages
@@ -119,7 +143,7 @@ solver also remains separate from the supplied pedigree fits.
 
 ## Contents and verification
 
-`SOURCE.txt` records the Git revision and both package versions.
+`SOURCE.txt` records the Git revision and all three package versions.
 `packages/` contains wheels and source distributions. `source/` contains
 the matching repository snapshot with documentation, tests, synthetic
 examples and public replay files. The source distribution of each

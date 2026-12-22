@@ -6,27 +6,37 @@ The first application starts with published comparisons from [Erfurt and Tàrreg
 
 The [current public network](applications/jewish/update/README.md) incorporates the completed historical surveys. The main release keeps the 12-centimorgan rule. The separate exploratory comparison tests shorter segments. The [initial panel](applications/jewish/outputs/panel.jsonl) and its original register remain available for replay.
 
+The [Adaptive Kinship package](adaptive_kinship/README.md) screens pairs
+from a prepared genotype panel. It estimates background sharing, tests
+whether the same interval survives repeated marker selections and compares
+each signal with matched pairs. The study can review these results before
+supplying evidence to a network. Screening leaves network records untouched.
+
 The [Genetic Kinship package](genetic_kinship/README.md) in this repository
 fits DNA observations from three to six people. Install it separately to
 test an assumed parent–child path or use it with Discovery to check a
 panel and compare trio histories. Discovery alone needs only the Python
 standard library.
 
-## Install Discovery 0.8.0 and Genetic Kinship 0.2.0
+## Install the toolkit
 
-The [combined release](RELEASE.md) supplies both wheels, their source
-distributions and the public examples. From a source checkout, choose
-one installation in a fresh Python environment.
+The [combined build](RELEASE.md) includes three independent wheels, their
+source distributions and the public examples. From a source checkout,
+choose an installation in a fresh Python environment.
 
 | Purpose | Command |
 |---|---|
 | Network search, dated comparisons and lineage review | `python3 -m pip install .` |
+| Pairwise screening and marker stability | `python3 -m pip install ./adaptive_kinship` |
 | Numerical family models alone | `python3 -m pip install ./genetic_kinship` |
-| Both packages with the network adapter | `python3 -m pip install '.[kinship]' ./genetic_kinship` |
+| Discovery and Genetic Kinship with the network adapter | `python3 -m pip install '.[kinship]' ./genetic_kinship` |
+| All three packages | `python3 -m pip install . ./adaptive_kinship ./genetic_kinship` |
 
-Kinship needs Linux, NumPy and a C++17 compiler named `g++`. The installed
-commands are `genetic-network`, `genetic-network-pedigrees`, `genetic-network-lineages` and
-`genetic-kinship`. Each accepts `--version`. Existing schema 1 panels and
+Both numerical packages use Linux, NumPy and a C++17 compiler named `g++`.
+Adaptive Kinship also uses SciPy and `gcc`. The installed
+commands are `genetic-network`, `genetic-network-pedigrees`,
+`genetic-network-lineages`, `genetic-kinship` and `adaptive-kinship`.
+Each accepts `--version`. Existing schema 1 panels and
 registers keep their original bindings. The [backward search comparison](https://github.com/dgoldman0/adna-cross-site-kinship/tree/4f9a783bc6b0436f9ee9f1be7d7a84d3b447c447/19_backward_snowball)
 supports keeping placement priorities unchanged.
 

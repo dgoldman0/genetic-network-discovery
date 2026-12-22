@@ -1,4 +1,4 @@
-"""Build both distributions and verify their installations from a committed source tree."""
+"""Build the three distributions and verify installations from a committed source tree."""
 import argparse
 from email.parser import BytesParser
 import gzip
@@ -17,6 +17,8 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 from install_checks import check_installs
 
 ROOT = Path(__file__).resolve().parents[1]
+PROJECTS = {"genetic-network-discovery": ".", "genetic-kinship": "genetic_kinship",
+            "adaptive-kinship": "adaptive_kinship"}
 
 
 def git(*args):
@@ -41,9 +43,9 @@ def normalized_sdist(path, epoch):
 def build(source, packages, epoch):
     """Build a wheel from each source distribution, leaving the snapshot pristine."""
     with TemporaryDirectory() as tmp:
-        for name in ("discovery", "kinship"):
+        for name, directory in PROJECTS.items():
             root = Path(tmp)/name
-            shutil.copytree(source if name == "discovery" else source/"genetic_kinship", root)
+            shutil.copytree(source/directory, root)
             subprocess.run([sys.executable, "-m", "build", "--no-isolation", "--outdir", packages],
                            cwd=root, check=True)
     versions = {}
@@ -57,8 +59,8 @@ def build(source, packages, epoch):
             stem = info["Name"].replace("-", "_") + "-" + info["Version"]
             if not (packages/(stem+".tar.gz")).is_file():
                 raise ValueError(f"Missing source distribution for {stem}")
-    if set(versions) != {"genetic-network-discovery", "genetic-kinship"} or len(list(packages.iterdir())) != 4:
-        raise ValueError("Expected two source distributions and two wheels")
+    if set(versions) != set(PROJECTS) or len(list(packages.iterdir())) != 2 * len(PROJECTS):
+        raise ValueError("Expected one source distribution and one wheel per project")
     return versions
 
 
@@ -87,7 +89,7 @@ def archive(folder, name, epoch, dest):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=ROOT/"dist", help="Destination for archive and checksum")
-    parser.add_argument("--wheelhouse", type=Path, help="Use this directory for NumPy and disable indexes")
+    parser.add_argument("--wheelhouse", type=Path, help="Use local NumPy and SciPy wheels without indexes")
     args = parser.parse_args()
     commit = git("rev-parse", "HEAD").decode().strip()
     epoch = int(git("show", "-s", "--format=%ct", commit))
@@ -106,8 +108,9 @@ def main():
         shutil.copyfile(source/"RELEASE.md", folder/"README.md")
         (folder/"SOURCE.txt").write_text("git "+commit+"\n"+"".join(
             f"{name}=={value}\n" for name,value in sorted(versions.items())), encoding="utf-8")
-        archive(folder, "genetic-network-discovery-"+versions["genetic-network-discovery"],
-                epoch, args.out)
+        name = (f"genetic-network-discovery-{versions['genetic-network-discovery']}"
+                f"-kinship-{versions['genetic-kinship']}-adaptive-{versions['adaptive-kinship']}")
+        archive(folder, name, epoch, args.out)
 
 
 if __name__ == "__main__":

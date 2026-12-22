@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "adaptive-kinship"
+version = "0.1.0"
+description = "Pairwise autosomal screening, regional background correction and marker stability tests"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.23", "scipy>=1.9"]
+
+[project.scripts]
+adaptive-kinship = "adaptive_kinship.__main__:main"
+
+[tool.setuptools]
+packages = ["adaptive_kinship"]
+package-dir = {adaptive_kinship = "."}
+include-package-data = false
+
+[tool.setuptools.package-data]
+adaptive_kinship = ["*.c", "*.cpp", "implementation.tsv"]

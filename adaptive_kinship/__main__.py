@@ -1,0 +1,86 @@
+"""Screen prepared public genotype panels for pairwise autosomal sharing."""
+import argparse
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+from . import IMPLEMENTATION, __version__
+from . import adaptive, background, panels, stability
+
+
+def parser():
+    command = argparse.ArgumentParser(prog="adaptive-kinship", description=__doc__)
+    command.add_argument("--version", action="version", version=f"adaptive-kinship {__version__}")
+    modes = command.add_subparsers(dest="mode", required=True)
+    screen = modes.add_parser("screen", help="Fit the genome-wide screen and inspect flagged pairs")
+    repeat = modes.add_parser("stability", help="Repeat regional segment checks with two marker selections")
+    peers = modes.add_parser("background", help="Compare routed pairs with matched references")
+    for mode in (screen, repeat, peers):
+        mode.add_argument("--roster", required=True, type=Path, help="Sample roster TSV")
+        mode.add_argument("--archive", required=True, type=Path, help="Packed genotype NPZ")
+        mode.add_argument("--snp", required=True, type=Path, help="Ordered GRCh37 marker map")
+        mode.add_argument("--out", required=True, type=Path, help="Fresh directory of result tables")
+        mode.add_argument("--replay", action="store_true", help="Compare with existing tables in --out")
+    for mode in (screen, repeat):
+        mode.add_argument("--moments", dest="cache", type=Path, help="Optional reusable statistics NPZ")
+    for mode in (repeat, peers):
+        mode.add_argument("--workers", type=int, choices=range(1, 17), metavar="N", default=1,
+                          help="Worker processes from 1 to 16 (default 1)")
+    screen.add_argument("--all-pairs", action="store_true", help="Also write all_pairs.tsv")
+    peers.add_argument("--cache", required=True, type=Path, help="Separate resumable checkpoint directory")
+    peers.add_argument("--exclude", type=Path, help="Reference pair exclusions TSV with id1 and id2")
+    peers.add_argument("--counts", type=Path, help="Optional matched allele count NPZ")
+    return command
+
+
+def run(args):
+    out = args.out.resolve()
+    if args.cache:
+        cache = args.cache.resolve()
+        if cache.is_relative_to(out) or out.is_relative_to(cache):
+            raise ValueError("Keep the cache and output in separate locations")
+        if args.mode == "background" and cache.exists() and not cache.is_dir():
+            raise ValueError("Use a directory for --cache")
+        if args.mode != "background" and cache in (args.roster.resolve(), args.archive.resolve(),
+                                                    args.snp.resolve()):
+            raise ValueError("Use a separate file for --moments")
+    manifest = out / "implementation.tsv"
+    if args.replay:
+        if panels.digest(manifest) != IMPLEMENTATION:
+            raise ValueError("Replay requires the original implementation")
+    elif out.exists() and (not out.is_dir() or any(out.iterdir())):
+        raise ValueError("Use a fresh output directory or --replay")
+
+    if args.mode == "screen":
+        panel = panels.load_panel(args.roster, args.archive, args.snp)
+        with TemporaryDirectory() as tmp:
+            dest = Path(tmp) if args.replay else out
+            pairs = dest / "all_pairs.tsv" if args.all_pairs else None
+            adaptive.run(panel, dest, args.cache, pairs)
+            if args.replay:
+                if (out / "all_pairs.tsv").exists() != args.all_pairs:
+                    raise ValueError("Replay requires the original --all-pairs setting")
+                for path in sorted(dest.glob("*.tsv")):
+                    if panels.digest(path) != panels.digest(out / path.name):
+                        raise ValueError(f"Replay mismatch in {path.name}")
+    elif args.mode == "stability":
+        stability.run(args)
+    else:
+        background.run(args)
+    if args.replay:
+        print("Replay matched the saved tables.")
+    else:
+        manifest.write_bytes((panels.ROOT / manifest.name).read_bytes())
+
+
+def main(argv=None):
+    command = parser()
+    args = command.parse_args(argv)
+    try:
+        run(args)
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
+        command.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()

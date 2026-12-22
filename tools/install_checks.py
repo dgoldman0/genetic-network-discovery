@@ -15,17 +15,22 @@ def check(condition, label):
 
 
 def check_installs(source, packages, versions, wheelhouse):
-    discovery, kinship = "genetic-network-discovery", "genetic-kinship"
+    discovery, kinship, adaptive = "genetic-network-discovery", "genetic-kinship", "adaptive-kinship"
     local = {name:next(packages.glob(name.replace("-", "_")+"-*.whl")) for name in versions}
     if wheelhouse is None:
         wheelhouse = packages.parent.parent/"dependencies"
         subprocess.run([sys.executable, "-m", "pip", "download", "--only-binary=:all:",
-                        "--dest", wheelhouse, "numpy>=1.23"], check=True)
+                        "--dest", wheelhouse, "numpy>=1.23", "scipy>=1.9"], check=True)
     indexes = ["--no-index", "--find-links", packages, "--find-links", wheelhouse.resolve()]
-    specs = {"discovery": local[discovery], "kinship": local[kinship],
-             "both": str(local[discovery])+"[kinship]",
-             "network-extra": str(local[kinship])+"[network]"}
-    for mode, spec in specs.items():
+    specs = {
+        "discovery": ([local[discovery]], {discovery}),
+        "kinship": ([local[kinship]], {kinship}),
+        "adaptive": ([local[adaptive]], {adaptive}),
+        "both": ([str(local[discovery])+"[kinship]"], {discovery, kinship}),
+        "network-extra": ([str(local[kinship])+"[network]"], {discovery, kinship}),
+        "all": (list(local.values()), {discovery, kinship, adaptive}),
+    }
+    for mode, (spec, installed) in specs.items():
         with TemporaryDirectory() as tmp:
             work = Path(tmp)
             env = work/"env"
@@ -37,20 +42,27 @@ def check_installs(source, packages, versions, wheelhouse):
                 return subprocess.run(cmd, cwd=work, check=True, text=True, stdout=subprocess.PIPE,
                                       env={**os.environ, "PYTHONNOUSERSITE":"1"}).stdout.strip()
             print("Testing installation", mode, flush=True)
-            run(*pip, "install", "--only-binary=:all:", *indexes, spec)
+            run(*pip, "install", "--only-binary=:all:", *indexes, *spec)
             run(*pip, "check")
             for name, commands in ((discovery, ("genetic-network", "genetic-network-pedigrees",
                                                 "genetic-network-lineages")),
-                                   (kinship, ("genetic-kinship",))):
-                expected = (mode != "kinship" if name == discovery else mode != "discovery")
+                                   (kinship, ("genetic-kinship",)),
+                                   (adaptive, ("adaptive-kinship",))):
+                expected = name in installed
                 for command in commands:
                     program = bin_dir/command
                     check(program.is_file() == expected, command)
                     if expected:
                         check(run(program, "--version") == name+" "+versions[name], command+" version")
+            for name, module in ((discovery, "genetic_network"), (kinship, "genetic_kinship"),
+                                 (adaptive, "adaptive_kinship")):
+                if name not in installed:
+                    run(python, "-I", "-c", "from importlib.util import find_spec; "
+                        f"assert find_spec('{module}') is None")
+            if adaptive not in installed:
+                run(python, "-I", "-c", "from importlib.util import find_spec; assert find_spec('scipy') is None")
             if mode == "discovery":
-                run(python, "-I", "-c", "from importlib.util import find_spec; "
-                    "assert find_spec('numpy') is None and find_spec('genetic_kinship') is None")
+                run(python, "-I", "-c", "from importlib.util import find_spec; assert find_spec('numpy') is None")
                 panel = source/"applications/jewish/update/outputs/panel.jsonl"
                 report = json.loads(run(bin_dir/"genetic-network", "place", panel, "B0010").splitlines()[0])
                 check(report["release"] == "1d1d1467c24e5b0c23fbb3c11ea58d5002daaccfb5bf2b55ecd263216daf9c5a"
@@ -62,11 +74,17 @@ def check_installs(source, packages, versions, wheelhouse):
                                          example/"east-calls.jsonl", "--start", "P", "--backward",
                                          "--out", work/"lineages"))
                 check(lineage["matched_people"] == 2 and lineage["groups"] == 1, "Y lineage search")
-            if mode == "kinship":
-                run(python, "-I", "-c", "from importlib.util import find_spec; "
-                    "assert find_spec('genetic_network') is None")
+            if mode == "adaptive":
+                shutil.copytree(source/"adaptive_kinship/tests", work/"checks")
+                run(python, "-I", "-B", "-m", "unittest", "discover", "-s", "checks")
             if mode in ("kinship","both"):
                 shutil.copytree(source/"genetic_kinship/tests", work/"checks")
                 run(python, "-I", "-B", "-m", "unittest", "discover", "-s", "checks")
-            if mode == "network-extra":
+            if mode in ("network-extra", "all"):
                 run(python, "-I", "-c", "from genetic_kinship.network import run")
+            if mode == "all":
+                run(python, "-I", source/"adaptive_kinship/tests/synthetic_panel.py", "demo")
+                run(bin_dir/"adaptive-kinship", "stability", "--roster", "demo/panel.tsv",
+                    "--archive", "demo/panel.npz", "--snp", "demo/markers.snp", "--out", "repeat")
+                check((work/"repeat/implementation.tsv").read_bytes() ==
+                      (source/"adaptive_kinship/implementation.tsv").read_bytes(), "Adaptive implementation")

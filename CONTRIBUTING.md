@@ -14,6 +14,13 @@ controls. Keep the network adapter in `genetic_kinship/network.py`. The
 numerical code must run without Discovery or a study checkout. Keep sample
 selection, archive decoding and empirical calibration in the measurement study.
 
+[Adaptive Kinship](adaptive_kinship/README.md) owns the pairwise screen,
+regional adjustment, marker repeats, matched backgrounds, read summaries
+and pairwise pedigree model. Keep it independent of the other packages.
+Studies prepare the public inputs and own their control lists, published
+relationships, calibration and historical replays. A screen by itself
+cannot supply the independent observations required for Discovery links.
+
 ## Schema and Compatibility
 
 - Follow [`FORMAT.md`](FORMAT.md) and [`PEDIGREES.md`](PEDIGREES.md) for JSONL panel records, optional pedigree evidence files, and read-only CLI behavior.
@@ -35,8 +42,19 @@ g++ and both packages available from the checkout.
 OPENBLAS_NUM_THREADS=1 python3 -B -m unittest discover -s genetic_kinship/tests
 ```
 
-Check the two distributions separately with `python3 -m pip install .`
-and `python3 -m pip install ./genetic_kinship` in separate clean environments.
+For Adaptive Kinship use NumPy, SciPy, gcc and g++. After reviewing edits
+to Python or native sources, regenerate the implementation manifest and
+inspect its diff. The digest separates background checkpoints by code
+version. Changes to tests and documentation leave the digest unchanged.
+
+```sh
+python3 -B adaptive_kinship/__init__.py > adaptive_kinship/implementation.tsv
+OPENBLAS_NUM_THREADS=1 python3 -B -m unittest discover -s adaptive_kinship/tests
+```
+
+Check the three distributions with `python3 -m pip install .`,
+`python3 -m pip install ./genetic_kinship` and
+`python3 -m pip install ./adaptive_kinship` in separate clean environments.
 The [standalone example](genetic_kinship/README.md#try-a-family-without-a-network)
 must work with only Kinship installed. For changes to the network adapter
 also check the combined installation.
@@ -49,14 +67,15 @@ python3 -B verify.py --source /path/to/source-study
 
 ## Build a combined release
 
-Update both distribution versions, optional dependency ranges and command
-versions together. Keep the archived [simulation inputs](applications/complex_kinship/registered/README.md)
-and measured panel digests intact. The two package wheels must remain
-independently installable. Check that each extra selects the other package
+Keep each distribution version consistent with its command and update
+optional dependency ranges as needed. Preserve the archived
+[simulation inputs](applications/complex_kinship/registered/README.md)
+and measured panel digests. All three wheels must install independently.
+Check that the Discovery and Genetic Kinship extras select each other
 from the local distributions.
 
 Use a Linux build environment with Python 3.10 or later, pip 22.3 or later,
-`venv`, `g++` and NumPy. Run the checks above. The following command packages
+`venv`, `gcc`, `g++`, NumPy and SciPy. Run the checks above. The following command packages
 the committed Git revision at `HEAD`. Uncommitted files and local work
 directories stay outside the archive.
 
@@ -66,15 +85,15 @@ python3 -B tools/build_release.py
 ```
 
 The builder reads a Git snapshot, creates a source distribution for each
-package, builds both wheels from their source distributions, then exercises
-four clean installations outside the checkout. The tests cover Discovery
-alone, Kinship alone, and each choice of optional dependency. By default
-pip downloads a compatible NumPy wheel to temporary storage. For an offline
-build supply `--wheelhouse DIR` containing that wheel. The released archive
+package, builds all three wheels from their source distributions, then
+exercises six clean installations outside the checkout. The tests cover
+each package alone, both optional dependencies and all three together.
+By default pip downloads compatible NumPy and SciPy wheels to temporary
+storage. For offline builds supply `--wheelhouse DIR` with those wheels. The archive
 excludes build tools and third-party binaries.
 
 The default output directory is `dist/`. Use `--out DIR` to preserve an
 earlier build or check a second build against it. The zip contains the
-Git revision, versions, file checksums, both wheels, both source distributions
+Git revision, versions, file checksums, all wheels, source distributions
 and the tracked source tree. The adjacent `.zip.sha256` checks the complete
 archive. Build and publication are separate operations.
