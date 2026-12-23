@@ -214,6 +214,16 @@ underlying calls.
   python3 -B -m genetic_network reconsider "$panel" --methods work/methods.json --out work/review
   ```
 
+### Combining placement with direct diploid review
+
+Single-hop `place` and `placements` trace overlaps across links above the
+panel's length floor, keeping cross-era search selective while omitting
+shorter direct tracts below that floor. When diploid calls are available,
+direct modern-to-ancient diploid conflict checks separate shared single-copy
+haplotypes from endogamous-population array false positives. Requiring direct
+support at both ends of a historical link (dual-carrier concordance) further
+separates single-copy sharing from opposite-homolog bridges.
+
 ---
 
 ## 3. Fit joint families and local copies (`genetic-kinship`)
