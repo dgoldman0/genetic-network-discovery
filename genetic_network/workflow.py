@@ -7,7 +7,7 @@ from .engine import next_targets, opportunities, routes, schedule
 from .journal import transaction
 from .model import require
 from .observations import resolved
-from .review import PROTOCOL
+from .review import PROTOCOL, protocol_for, protocol_minimum
 
 SPAN = "chrom start_bp end_bp start_cm end_cm".split()
 BASIS = "participant partner seed path".split()
@@ -36,13 +36,13 @@ def basis(route, person):
                 path=">".join(route.people))
 
 
-def task(panel, c, person, status):
+def task(panel, c, person, status, *, protocol=PROTOCOL):
     p = c.proposal
     a, b = panel.people[p.origin], panel.people[p.target]
     return dict(request=p.request, status=status, origin=p.origin, target=p.target,
                 origin_assay=a["assay"], target_assay=b["assay"], origin_date=a["date"],
                 target_date=b["date"], origin_review=a["review"], target_review=b["review"],
-                build=panel.build, protocol=PROTOCOL, source=p.source,
+                build=panel.build, protocol=protocol, source=p.source,
                 peers="unknown" if p.peers is None else p.peers, **coords(p.span),
                 **basis(c.route, person), shared_cm=str(c.overlap.length) if c.overlap else "none",
                 own_start=int(c.own_start))
@@ -61,12 +61,12 @@ def select(panel, pending, decisions, root, person, limit, *, whole_pairs=False)
     return reached, candidates, onward, batch
 
 
-def issue(panel, journal, pending, person, onward, batch, *, preview=False):
+def issue(panel, journal, pending, person, onward, batch, *, preview=False, protocol=PROTOCOL):
     queue = []
     for c in batch:
         key = c.proposal.request
         status = "pending" if key in pending else ("preview" if preview else "issued")
-        row = task(panel, c, person, status)
+        row = task(panel, c, person, status, protocol=protocol)
         row["onward"] = len(onward[c.proposal.target])
         if status == "issued":
             journal.issue(key, row)
@@ -75,7 +75,7 @@ def issue(panel, journal, pending, person, onward, batch, *, preview=False):
     return queue
 
 
-def tables(panel, pending, decisions, root, person, reached, candidates, queue):
+def tables(panel, pending, decisions, root, person, reached, candidates, queue, *, protocol=PROTOCOL):
     history = []
     for key, d in decisions.items():
         p = panel.candidates[key]
@@ -90,19 +90,23 @@ def tables(panel, pending, decisions, root, person, reached, candidates, queue):
                    historical_people=len({r.last for r in reached}), routes=len(reached),
                    eligible=len(candidates), batch=len(queue), completed=len(decisions),
                    open_requests=len(pending))
+    if protocol != PROTOCOL:
+        summary["protocol"] = protocol
+        summary["min_tract_cm"] = str(protocol_minimum(protocol))
     return {"summary": ([summary], None), "queue": (queue, TASK), "routes": (paths, PATH),
             "reviews": (history, HISTORY)}
 
 
-def run(panel, *, root=None, person=None, limit=6, state=None, returns=()):
+def run(panel, *, root=None, person=None, limit=6, state=None, returns=(), min_tract_cm=None):
     require(state is not None or not returns, "Supply the register that issued these requests")
-    with transaction(state, panel) as journal:
+    protocol = protocol_for(min_tract_cm)
+    with transaction(state, panel, protocol=protocol) as journal:
         for row in returns:
             journal.receive(row)
         pending, decisions = journal.load()
         reached, candidates, onward, batch = select(panel, pending, decisions, root, person, limit)
-        queue = issue(panel, journal, pending, person, onward, batch, preview=state is None)
-        return tables(panel, pending, decisions, root, person, reached, candidates, queue)
+        queue = issue(panel, journal, pending, person, onward, batch, preview=state is None, protocol=protocol)
+        return tables(panel, pending, decisions, root, person, reached, candidates, queue, protocol=protocol)
 
 
 def export(tables, folder):

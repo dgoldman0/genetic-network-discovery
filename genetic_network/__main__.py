@@ -32,6 +32,8 @@ def main():
         cmd.add_argument("--state", type=Path, help="shared SQLite register, omit for a preview")
         cmd.add_argument("--returns", type=Path, help="public measurement records in JSON Lines format")
         cmd.add_argument("--observations", type=Path, help="directory of complete whole-pair measurements")
+        cmd.add_argument("--min-tract-cm",
+                         help="minimum autosomal tract length in cM for returns and observations (default 12)")
         cmd.add_argument("--rounds", type=int, help="maximum automatic batches, default one")
         cmd.add_argument("--max-pairs",type=int,help="total unique pair selections per worker invocation")
         cmd.add_argument("--seconds",type=float,help="total worker time budget in seconds")
@@ -87,11 +89,12 @@ def search(panel, args):
                 "Worker requires --observations, --rounds, --max-pairs and --seconds without --returns")
         return coordinate(panel, state=args.state, observations=args.observations, worker=args.worker,
                           rounds=args.rounds, max_pairs=args.max_pairs, seconds=args.seconds,
-                          root=getattr(args,"root",None),person=getattr(args,"participant",None),limit=args.limit)
+                          root=getattr(args,"root",None),person=getattr(args,"participant",None),limit=args.limit,
+                          min_tract_cm=args.min_tract_cm)
     require(args.max_pairs is None and args.seconds is None,"Explicit budgets require --worker")
     records = [decode(x) for x in args.returns.read_text(encoding="utf-8").splitlines()] if args.returns else []
     options = dict(root=getattr(args, "root", None), person=getattr(args, "participant", None),
-                   limit=args.limit, state=args.state, returns=records)
+                   limit=args.limit, state=args.state, returns=records, min_tract_cm=args.min_tract_cm)
     if args.observations is None:
         require(args.rounds is None, "--rounds requires --observations")
         return run(panel, **options)

@@ -12,6 +12,7 @@ from .automation import advance, pending_work
 from .journal import transaction
 from .model import require
 from .observations import check_previous, evaluate, filename, pair_key
+from .review import PROTOCOL, protocol_for
 from .workflow import issue, save, select
 
 DISPATCH = "round selected cached sent samples produced job".split()
@@ -29,11 +30,11 @@ def exclusive(path):
         yield
 
 
-def reserve(panel, state, root, person, limit):
-    with transaction(state, panel) as journal:
+def reserve(panel, state, root, person, limit, *, protocol=PROTOCOL):
+    with transaction(state, panel, protocol=protocol) as journal:
         pending, decisions = journal.load()
         _, _, onward, batch = select(panel, pending, decisions, root, person, limit, whole_pairs=True)
-        queue = issue(panel, journal, pending, person, onward, batch)
+        queue = issue(panel, journal, pending, person, onward, batch, protocol=protocol)
         previous = {}
         for k,d in decisions.items():
             if not d.whole_pair:
@@ -61,14 +62,14 @@ def invoke(worker, job, deadline):
     require(code==0,f"Measurement worker exited {code}, see {job}")
 
 
-def dispatch(panel, keys, folder, worker, deadline, cycle, previous):
+def dispatch(panel, keys, folder, worker, deadline, cycle, previous, *, protocol=PROTOCOL):
     def validate(key, payload):
-        decision = evaluate(panel,key,payload.decode("utf8"))
+        decision = evaluate(panel,key,payload.decode("utf8"),protocol=protocol)
         check_previous(previous.get(pair_key(panel.candidates[key]),()),decision)
 
     missing = {}
     for key in keys:
-        name = filename(panel,panel.candidates[key])
+        name = filename(panel,panel.candidates[key],protocol=protocol)
         path = folder/name
         if path.exists():
             validate(key,path.read_bytes())
@@ -80,7 +81,7 @@ def dispatch(panel, keys, folder, worker, deadline, cycle, previous):
         return row
     job = Path(mkdtemp(prefix="batch-",dir=folder/".jobs"))
     row["job"] = job.name
-    work = pending_work(panel,list(missing.values()))
+    work = pending_work(panel,list(missing.values()),protocol=protocol)
     for name,(rows,fields) in work.items():
         save(job/(name+".tsv"),rows,fields)
     row["samples"] = len(work["samples"][0])
@@ -110,7 +111,7 @@ def dispatch(panel, keys, folder, worker, deadline, cycle, previous):
 
 
 def coordinate(panel, *, state, observations, worker, rounds, max_pairs, seconds,
-               root=None, person=None, limit=6):
+               root=None, person=None, limit=6, min_tract_cm=None):
     """Select, measure and review until the first limit, missing survey or exhausted search."""
     require(os.name=="posix","Local workers require POSIX process groups and advisory locks")
     require(state is not None and str(state)!=":memory:", "Use a persistent worker register")
@@ -118,6 +119,7 @@ def coordinate(panel, *, state, observations, worker, rounds, max_pairs, seconds
             "Specify an executable and its arguments")
     require(all(type(v) is int and v>0 for v in (limit,max_pairs,rounds)), "Invalid batch or pair limit")
     require(type(seconds) in (float,int) and math.isfinite(seconds) and seconds>0, "Invalid time budget")
+    protocol = protocol_for(min_tract_cm)
     clock = time.monotonic
     deadline = clock()+seconds
     folder = Path(observations).resolve()
@@ -137,11 +139,11 @@ def coordinate(panel, *, state, observations, worker, rounds, max_pairs, seconds
                 stop="deadline"
                 break
             size=min(limit,max_pairs-used)
-            keys, snapshot, previous = reserve(panel,db,root,person,size)
+            keys, snapshot, previous = reserve(panel,db,root,person,size,protocol=protocol)
             if keys:
-                launches.append(dispatch(panel,keys,folder,worker,deadline,cycle,previous))
+                launches.append(dispatch(panel,keys,folder,worker,deadline,cycle,previous,protocol=protocol))
             result=advance(panel,state=db,observations=folder,root=root,person=person,limit=size,
-                           reserved=(keys,snapshot))
+                           reserved=(keys,snapshot),min_tract_cm=min_tract_cm)
             used+=len(keys)
             progress.extend(dict(r,round=cycle) for r in result["rounds"][0])
             attempts.extend(dict(r,round=cycle) for r in result["attempts"][0])

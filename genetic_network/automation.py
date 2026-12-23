@@ -5,6 +5,7 @@ from pathlib import Path
 from .journal import transaction
 from .model import require
 from .observations import check_previous, filename, identity, pair_key
+from .review import PROTOCOL, protocol_for
 from .workflow import TASK, available, issue, select, tables
 
 PAIR = "file scope release protocol build a a_assay b b_assay requests".split()
@@ -14,14 +15,14 @@ COUNTS = ("round selected returned pass fail sparse no_tract missing "
           "people_before people_after eligible_after").split()
 
 
-def pending_work(panel, pending):
+def pending_work(panel, pending, *, protocol=PROTOCOL):
     """A common preparation list for every outstanding request in this register."""
     jobs, samples = {}, Counter()
     for key in pending:
         p = panel.candidates[key]
-        name = filename(panel, p)
+        name = filename(panel, p, protocol=protocol)
         if name not in jobs:
-            jobs[name] = dict(file=name, **identity(panel, p), requests=[])
+            jobs[name] = dict(file=name, **identity(panel, p, protocol=protocol), requests=[])
             samples.update(pair_key(p))
         jobs[name]["requests"].append(key)
     pairs = [dict(j, requests=",".join(j["requests"])) for j in jobs.values()]
@@ -30,7 +31,7 @@ def pending_work(panel, pending):
     return {"pairs": (pairs, PAIR), "samples": (people, SAMPLE)}
 
 
-def collect(panel, journal, folder, queue, pending, decisions, cycle):
+def collect(panel, journal, folder, queue, pending, decisions, cycle, *, protocol=PROTOCOL):
     """Reveal at most the selected pairs and keep missing work open."""
     tasks, previous = defaultdict(list), defaultdict(list)
     for key, verdict in decisions.items():
@@ -42,7 +43,7 @@ def collect(panel, journal, folder, queue, pending, decisions, cycle):
     for row in queue:
         p = panel.candidates[row["request"]]
         pair = pair_key(p)
-        name = filename(panel, p)
+        name = filename(panel, p, protocol=protocol)
         result = dict(row, round=cycle, file=name, outcome="missing", sha256="none")
         records.append(result)
         try:
@@ -62,15 +63,17 @@ def collect(panel, journal, folder, queue, pending, decisions, cycle):
     return records
 
 
-def advance(panel, *, observations, state, rounds=1, root=None, person=None, limit=6, returns=(), reserved=None):
+def advance(panel, *, observations, state, rounds=1, root=None, person=None, limit=6, returns=(),
+            reserved=None, min_tract_cm=None):
     """Commit each completed batch so the next invocation can resume at its frontier."""
     require(state is not None and str(state) != ":memory:", "Automatic review needs a persistent register")
     require(type(rounds) is int and rounds > 0, "Choose a positive number of rounds")
+    protocol = protocol_for(min_tract_cm)
     folder = Path(observations)
     require(folder.is_dir(), "Choose an existing observation directory")
     progress, attempts, cache = [], [], {}
     for cycle in range(1, rounds+1):
-        with transaction(state, panel) as journal:
+        with transaction(state, panel, protocol=protocol) as journal:
             if cycle == 1:
                 for row in returns:
                     journal.receive(row)
@@ -81,9 +84,9 @@ def advance(panel, *, observations, state, rounds=1, root=None, person=None, lim
                 require(rounds==1 and not returns and
                         reserved==([c.proposal.request for c in batch],(tuple(pending),tuple(sorted(decisions)))),
                         "Register changed during measurement, reselect before review")
-            queue = issue(panel, journal, pending, person, onward, batch)
+            queue = issue(panel, journal, pending, person, onward, batch, protocol=protocol)
             before = len({r.last for r in reached})
-            current = collect(panel, journal, folder, queue, pending, decisions, cycle)
+            current = collect(panel, journal, folder, queue, pending, decisions, cycle, protocol=protocol)
             counts = Counter(a["outcome"] for a in current)
             completed = len(current) - counts["missing"]
             if completed:
@@ -103,8 +106,9 @@ def advance(panel, *, observations, state, rounds=1, root=None, person=None, lim
             else:
                 continue
             open_queue = [dict(r, status="pending") for r in queue if r["request"] in pending]
-            report = tables(panel, pending, decisions, root, person, reached, candidates, open_queue)
-            report.update(pending_work(panel, pending))
+            report = tables(panel, pending, decisions, root, person, reached, candidates, open_queue,
+                            protocol=protocol)
+            report.update(pending_work(panel, pending, protocol=protocol))
             report["rounds"] = (progress, COUNTS)
             report["attempts"] = (attempts, ATTEMPT)
             report["summary"][0][0].update(stop=stop, rounds=len(progress),
