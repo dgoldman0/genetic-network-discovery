@@ -1,6 +1,9 @@
 # Genetic Kinship v0 phase review
 
-**Accepted design, 23 December 2026; v0 implemented in `genetic_kinship.phase_review` (24 December 2026).**
+**Accepted v0 specification (23 December 2026), implemented in
+`genetic_kinship.phase_review` (24 December 2026).** For current API usage,
+focal-carrier selection, window-width guidance, and sub-trio decomposition,
+see [the Genetic Kinship guide](README.md#local-phase-review-experimental).
 
 For a nominated chromosome interval, how well can the observations distinguish
 a change in shared inheritance from a switch in the reported order of two
@@ -171,18 +174,9 @@ of a nearby phase switch remains unresolved.
   switches with fewer than 0.5 expected boundaries and high sharing, or
   more than 1.5 expected boundaries, as experimental heuristics. They have
   no independent calibration and cannot determine the event by themselves.
-  In practice, modern high-coverage or partner-blinded phased carriers fit
-  `5–10 cM` windows well under single-switch `sumprod`. Whenever modern
-  phased carriers exist for a historical locus, prefer placing a modern
-  carrier in `P0` (masking originally missing array sites) and supplying
-  ancient participants strictly as raw `SingleAllele` observations (`S`).
-  Reserve GLIMPSE2-imputed ancient `P0` layouts for ancient-only loci or
-  four-way ancient-anchored checks, where higher natural switch rates per
-  `10 cM` trigger `multi_switch_mimic` and can leave held-out focal
-  orientation below `allele_min_orientation`; inspect unconstrained `fhmm`
-  per-bin tracks alongside narrower windows (`2–6 cM`), and decompose
-  four-way `background_subgroup` calls into three-person sub-trios to
-  identify opposite-homolog bridges.
+  See [the Genetic Kinship guide](README.md#local-phase-review-experimental)
+  for operational focal-carrier selection, window-width guidance (modern vs.
+  GLIMPSE2-imputed phasing), and four-way sub-trio decomposition.
 - **Focal copy.** Both models report per-bin support for sharing
   (`bin_common`), for a distinguishable shared copy (`bin_orientable`),
   and for focal column zero conditional on distinguishable sharing

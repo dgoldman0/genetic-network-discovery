@@ -81,11 +81,13 @@ for individual installs, CLI commands, SQLite registers, and verification.
 | [GUIDE.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/GUIDE.md) | Installation options, CLI commands, search registers, batch workers, and verification |
 | [RESEARCH_WORKFLOW.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/RESEARCH_WORKFLOW.md) | Step-by-step walkthrough across Adaptive Kinship, Discovery, and Genetic Kinship |
 | [FORMAT.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/FORMAT.md) | Portable `schema: 1` JSONL panel, evidence, return, and worker schemas |
-| [PEDIGREES.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/PEDIGREES.md) · [CLUSTER_INFERENCE.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/CLUSTER_INFERENCE.md) | Dated multi-hop searches, group comparisons, and multi-person pedigree modeling |
+| [PEDIGREES.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/PEDIGREES.md) | Dated multi-hop searches, group comparisons, and trio feasibility |
 | [LOCI.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/LOCI.md) · [BREAKPOINTS.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/BREAKPOINTS.md) | Chromosome-region indexing, local copy comparisons, and partner-switch reviews |
-| [LINEAGES.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/LINEAGES.md) · [LINEAGE_SEARCH.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/LINEAGE_SEARCH.md) | Y-chromosome and mitochondrial label search with optional reference-tree projection |
-| [RELEASE.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/RELEASE.md) | Packaging, wheels, and release layout |
-| [genetic-networks](https://github.com/dgoldman0/genetic-networks) | Companion public portable collection (10 regional/historical panels, 1,447 ancient profiles) |
+| [LINEAGE_SEARCH.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/LINEAGE_SEARCH.md) | Y-chromosome and mitochondrial branch search, bulk sweeps, and reference-tree projection |
+| [tools/experimental/README.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/tools/experimental/README.md) | Standalone experimental conversion, cohort-selection, pre-screening, and serialization helpers (outside packaged wheels) |
+| [DESIGN.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/DESIGN.md) · [CLUSTER_INFERENCE.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/CLUSTER_INFERENCE.md) · [LINEAGES.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/LINEAGES.md) · [NOTES.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/NOTES.md) | Architecture notes, unimplemented proposals, archived briefs, and open design items |
+| [RELEASE.md](https://github.com/dgoldman0/genetic-network-discovery/blob/main/RELEASE.md) | Packaging, wheels, and combined release layout |
+| [genetic-networks](https://github.com/dgoldman0/genetic-networks) | Companion public collection of versioned regional and historical portable panels |
 | [adna-cross-site-kinship](https://github.com/dgoldman0/adna-cross-site-kinship) | Companion empirical benchmarks, calibrations, and regional paleogenomic studies |
 
 Licensed under the [MIT License](https://github.com/dgoldman0/genetic-network-discovery/blob/main/LICENSE).

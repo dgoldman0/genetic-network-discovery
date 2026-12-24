@@ -11,7 +11,7 @@ The package runs on its own. Its optional network command uses Genetic
 Network Discovery to check a panel, evaluate roles and dates, and
 compare a wider set of three-person histories. The separate
 [local copy comparison](https://github.com/dgoldman0/genetic-network-discovery/blob/main/LOCI.md) uses two to four people. It accepts
-an inventory from Discovery 0.8.1 or later, or explicit chromosome windows.
+a Discovery locus inventory or explicit chromosome windows.
 All commands produce reports for review and leave networks and work
 registers unchanged.
 
@@ -41,39 +41,8 @@ python3 -m pip install . './genetic_kinship[network]'
 Installing the repository root alone installs only Discovery, which uses the
 Python standard library. The commands below also work from the repository
 root when the dependencies are present. The installed `genetic-kinship`
-command is equivalent to `python3 -m genetic_kinship`. Check this release
-with `genetic-kinship --version`, which reports `genetic-kinship 0.2.3`.
-
-## Compare local chromosome copies
-
-`genetic-kinship copies` accepts marker arrays with physical positions.
-Use `--locus INVENTORY ID` for a Discovery interval or repeat
-`--window CHROM LO_CM HI_CM` for adjacent windows. The
-[worked example](https://github.com/dgoldman0/genetic-network-discovery/blob/main/LOCI.md#try-the-two-commands-together) checks
-all six pairs and all four triples, then compares 45 assignments
-conditional on a recorded parent and child. The array interface
-`compare_copies(data, [(chrom, lo, hi)], parent_child=True, split_bp=position)`
-works without Discovery and assumes that column order. It returns
-tables of log scores, quarter omissions and results on each side
-of the optional split. The study supplies the reference counts,
-identity checks and pedigree assumptions when using the array interface.
-
-With a recorded parent and child first, `--check-order` adds a comparison
-of the two possible orders of the other people. The existing family
-model allows the fourth person to share the child's other copy. The
-third person has a different role. The sign of the common-copy
-advantage can depend on which person takes each role.
-
-## Review a change of partner
-
-Use `genetic-kinship breakpoints` with Discovery 0.8.2 or later to
-compare a direct switch with a gap, an overlap, or continued sharing.
-The [breakpoint guide](https://github.com/dgoldman0/genetic-network-discovery/blob/main/BREAKPOINTS.md) covers observation files,
-participant and marker checks, and a worked example. The array calls
-`review_breakpoints(data, window)` and `review_carriers(data, core)`
-also run with Kinship alone. Both take an autosome and half-open
-genetic bounds as a triple. The second assumes a shared core and
-examines subsets on either side. Neither assigns a crossover or an age.
+command is equivalent to `python3 -m genetic_kinship`. Check the installed
+version with `genetic-kinship --version`.
 
 ## Try a family without a network
 
@@ -220,10 +189,42 @@ Simple paths omit additional relationships among founders. Population
 structure, linked markers and a missing family structure can all affect
 the ranking. A first choice alone cannot confirm a relationship.
 
+## Compare local chromosome copies
+
+`genetic-kinship copies` accepts marker arrays with physical positions.
+Use `--locus INVENTORY ID` for a Discovery interval or repeat
+`--window CHROM LO_CM HI_CM` for adjacent windows. The
+[worked example](https://github.com/dgoldman0/genetic-network-discovery/blob/main/LOCI.md#try-the-two-commands-together) checks
+all six pairs and all four triples, then compares 45 assignments
+conditional on a recorded parent and child. The array interface
+`compare_copies(data, [(chrom, lo, hi)], parent_child=True, split_bp=position)`
+works without Discovery and assumes that column order. It returns
+tables of log scores, quarter omissions and results on each side
+of the optional split. The study supplies the reference counts,
+identity checks and pedigree assumptions when using the array interface.
+
+With a recorded parent and child first, `--check-order` adds a comparison
+of the two possible orders of the other people. The existing family
+model allows the fourth person to share the child's other copy. The
+third person has a different role. The sign of the common-copy
+advantage can depend on which person takes each role.
+
+## Review a change of partner
+
+Use `genetic-kinship breakpoints` with Discovery to compare a direct
+switch with a gap, an overlap, or continued sharing. The
+[breakpoint guide](https://github.com/dgoldman0/genetic-network-discovery/blob/main/BREAKPOINTS.md) covers observation files,
+participant and marker checks, and a worked example. The array calls
+`review_breakpoints(data, window)` and `review_carriers(data, core)`
+also run with Kinship alone. Both take an autosome and half-open
+genetic bounds as a triple. The second assumes a shared core and
+examines subsets on either side. Neither assigns a crossover or an age.
+
 ## Python interface and tests
 
-`fit_path(data, start=0)` accepts the numeric arrays above in a dictionary
-and the zero-based start of the target trio. It returns a mapping from
+`fit_path(data, start=0)` accepts the observation arrays described under
+Prepare observations in a dictionary and the zero-based start of the target
+trio. It returns a mapping from
 table names to pairs of rows and optional column names. `fit_trio(data)`
 takes exactly three columns, assumes the same two parent–child links and
 returns score rows and a marker audit. Pass a sequence of immutable,
@@ -233,7 +234,7 @@ with roles A, B and C for the observed people. Both functions rely on
 the caller for identity and evidence checks.
 
 For example, to compare the path calculation and the three-person fit on
-the synthetic archive above, run the following in Python.
+the synthetic `family.npz` archive created earlier, run the following in Python.
 
 ```python
 import numpy as np
@@ -363,20 +364,19 @@ Focal-carrier selection and window width should match phasing quality.
 Modern high-coverage or partner-blinded phased arrays usually maintain at
 most one switch across `5–10 cM`, matching the single-switch assumption of
 `sumprod`. Whenever a modern phased carrier exists for a historical locus,
-place the modern carrier in `P0` (`PDS`, `PPS`, or `PDDS`, phasing each
-modern carrier without its locus partners and masking originally missing
-array sites) and supply ancient genomes strictly as raw single-allele calls
-(`SingleAllele`, `S`), keeping ancient imputation and switch errors out of
-the evaluation. Reserve GLIMPSE2-imputed ancient `P0` layouts for
-ancient-only loci or four-way ancient-anchored checks: ancient imputed
-genomes often carry several natural switches per `10 cM`, where single-switch
-`sumprod` can absorb extra switches into a spurious boundary and unlocalized
-switches can keep `bin_col0` below `allele_min_orientation` on held-out
-heterozygotes. When `multi_switch_mimic` fires, inspect unconstrained `fhmm`
-per-bin tracks alongside narrower windows (such as `2–6 cM`), and when a
-four-way quartet returns `background_subgroup`, decompose it into
-three-person sub-trios to separate opposite-homolog bridges from absent
-sharing.
+place it in `P0` (`PDS`, `PPS`, or `PDDS`), phasing each modern carrier
+without its locus partners and masking originally missing array sites.
+Supply ancient genomes strictly as raw single-allele calls (`SingleAllele`,
+`S`) so ancient imputation and switch errors stay out of the evaluation.
+Reserve GLIMPSE2-imputed ancient `P0` layouts for ancient-only loci or
+four-way ancient-anchored checks: ancient imputed genomes often carry
+several natural switches per `10 cM`, where single-switch `sumprod` can
+absorb extra switches into a spurious boundary and unlocalized switches can
+keep `bin_col0` below `allele_min_orientation` on held-out heterozygotes.
+When `multi_switch_mimic` fires, inspect unconstrained `fhmm` per-bin tracks
+alongside narrower windows (such as `2–6 cM`), and decompose any four-way
+`background_subgroup` call into three-person sub-trios to separate
+opposite-homolog bridges from absent sharing.
 
 ### Tests
 

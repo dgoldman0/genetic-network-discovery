@@ -9,6 +9,9 @@ For a single worked example following the same three people across all three
 packages, start with the [research workflow](RESEARCH_WORKFLOW.md). To load a
 larger multi-study collection instead of the bundled Erfurt and Tàrrega panel,
 use a release from the [public network collection](https://github.com/dgoldman0/genetic-networks).
+Standalone archive-conversion, cohort-selection, pre-screening, and
+serialization helpers live outside the packaged wheels in
+[`tools/experimental/README.md`](tools/experimental/README.md).
 
 ## Install the toolkit
 
@@ -41,7 +44,7 @@ module invocation (`--version` prints the package version). Commands marked
 | `genetic-network` | `python3 -B -m genetic_network` | Read-only (preview / `placements` / `calibrate` / `concordance` / `reconsider`); stateful with `--state` | Dated `expand`, modern `place`, single-hop `placements`/`calibrate`, dual-carrier `concordance`, `reconsider`, and batch workers ([FORMAT.md](FORMAT.md)) |
 | `genetic-network-pedigrees` | `python3 -B -m genetic_network.pedigrees` | Read-only | Multi-hop intermediary search, group comparison, and dated trio feasibility ([PEDIGREES.md](PEDIGREES.md)) |
 | `genetic-network-loci` | `python3 -B -m genetic_network.loci` | Read-only | Chromosome-interval indexing, 3–4-person overlaps, and partner-switch junctions ([LOCI.md](LOCI.md), [BREAKPOINTS.md](BREAKPOINTS.md)) |
-| `genetic-network-lineages` | `python3 -B -m genetic_network.lineages` | Read-only | Direct Y/mtDNA branch search, trio checks, and optional reference-tree projection ([LINEAGE_SEARCH.md](LINEAGE_SEARCH.md)) |
+| `genetic-network-lineages` | `python3 -B -m genetic_network.lineages` | Read-only | Direct Y/mtDNA branch search, bulk sweeps, trio checks, and optional reference-tree projection ([LINEAGE_SEARCH.md](LINEAGE_SEARCH.md)) |
 | `genetic-kinship` | `python3 -B -m genetic_kinship` | Read-only | Joint 3–6-person pedigree fits, local copy comparisons, and breakpoint reviews ([genetic_kinship/README.md](genetic_kinship/README.md)) |
 
 ---
@@ -125,19 +128,6 @@ read-only. Append `--out work/example` to write four tables (`summary`,
   unresolved. The [backward search comparison](https://github.com/dgoldman0/adna-cross-site-kinship/tree/4f9a783bc6b0436f9ee9f1be7d7a84d3b447c447/19_backward_snowball)
   supports keeping these placement priorities unchanged.
 
-* **Dual-carrier concordance (`concordance`)** tightens modern placement to a
-  closed same-locus triangle: the same modern seed must match *both* linked
-  historical people directly on an interval overlapping their measured
-  historical link (undirected across contemporaneous dates, reading any
-  confirmed links in `--state` read-only). Supply `--blocks` (`block` and
-  `person` TSV) to calibrate observed quartets, binned loci, and participants
-  against matched-block reassignments, with optional `--movable-only`,
-  `--exclude` leave-one-out holdouts, and `--any-chrom-control`.
-
-```sh
-python3 -B -m genetic_network concordance "$panel" --out work/concordance
-```
-
 ### Search through relatives, intermediaries, and groups (`pedigrees`)
 
 The [dated kinship search](PEDIGREES.md) inspects pairs connected through one
@@ -192,14 +182,15 @@ python3 -B -m genetic_network.lineages "$d/east.jsonl" "$d/east-calls.jsonl" \
 
 Pass `--projection FILE` to run an [optional reference-tree comparison](LINEAGE_SEARCH.md#compare-names-on-another-reference-tree)
 matching reviewed archive labels at different tree depths without altering the
-underlying calls. When [extracting a partial cohort from a merged release](LINEAGE_SEARCH.md#extracting-a-standalone-cohort-from-a-merged-release),
-omit `person["networks"]` (keeping panel provenance in `source_networks` and
-preserving `link["network"]` cross-map tags), materialize standalone
-`lineages.jsonl` observations, and prune unused projection `origins` so every
-read-only Discovery command runs directly on the cohort without `--source`
-mappings (automated by [`tools/experimental/select_cohort.py`](tools/experimental/README.md)).
+underlying calls, or replace `--start` with `--sweep` for a read-only
+[all-pairs sweep](LINEAGE_SEARCH.md#sweep-all-pairs-across-a-panel-or-union)
+across a panel or union (supporting `--cross-panel`, `--max-gap`, and
+`--exact-only`). To subset a merged multi-panel release into a standalone
+cohort that runs without union `--source` mappings, follow the
+[cohort extraction rules](LINEAGE_SEARCH.md#extracting-a-standalone-cohort-from-a-merged-release)
+(automated by [`tools/experimental/select_cohort.py`](tools/experimental/README.md)).
 
-### Read-only network audits (`placements`, `calibrate`, `reconsider`)
+### Read-only network audits (`placements`, `calibrate`, `concordance`, `reconsider`)
 
 * **Recheck all participants (`placements`):** Follows every participant's
   starts once across the current network (add `--state` to include accepted
@@ -212,14 +203,25 @@ mappings (automated by [`tools/experimental/select_cohort.py`](tools/experimenta
 
 * **Matched reassignment calibration (`calibrate`):** Keeps the observed
   historical network fixed and permutes whole sets of starting intervals among
-  comparable people to measure how often the single-hop placement rule produces
-  comparable reach by chance across overlap thresholds (separate dual-carrier
-  checks belong to downstream carrier validation):
+  comparable people to measure how often single-hop placement produces
+  comparable reach by chance across overlap thresholds:
 
   ```sh
   python3 -B -m genetic_network calibrate applications/jewish/update/outputs/panel.jsonl \
       --blocks applications/jewish/measurement/outputs/blocks.tsv \
       --draws 9999 --seed 1348 --minima 4 5 6 7 8 10 12 --out work/overlap-check
+  ```
+
+* **Dual-carrier same-locus concordance (`concordance`):** Tightens placement
+  to closed same-locus triangles where the same modern seed matches *both*
+  ends of a measured historical link on an overlapping stretch (undirected
+  across contemporaneous dates, reading confirmed links in `--state` read-only).
+  Pass `--blocks` with the same `block`/`person` TSV to run matched-block
+  reassignment calibration for quartets, binned loci, and participants
+  (see [FORMAT.md](FORMAT.md#dual-carrier-concordance)):
+
+  ```sh
+  python3 -B -m genetic_network concordance "$panel" --out work/concordance
   ```
 
 * **Reconsider unlinked pairs through shared contacts (`reconsider`):** Lists
@@ -232,15 +234,13 @@ mappings (automated by [`tools/experimental/select_cohort.py`](tools/experimenta
   python3 -B -m genetic_network reconsider "$panel" --methods work/methods.json --out work/review
   ```
 
-### Combining placement with direct diploid review
-
-Single-hop `place` and `placements` trace overlaps across links above the
-panel's length floor, keeping cross-era search selective while omitting
-shorter direct tracts below that floor. When diploid calls are available,
-direct modern-to-ancient diploid conflict checks separate shared single-copy
-haplotypes from endogamous-population array false positives. Requiring direct
-support at both ends of a historical link (dual-carrier concordance) further
-separates single-copy sharing from opposite-homolog bridges.
+Single-hop `place` and `placements` trace overlaps above the panel's length
+floor, keeping cross-era search selective while omitting shorter direct tracts.
+When diploid calls are available, direct modern-to-ancient diploid conflict
+checks separate shared single-copy haplotypes from endogamous-population array
+false positives, and dual-carrier `concordance` narrows candidates further
+before downstream genotype checks distinguish single-copy sharing from
+opposite-homolog bridges.
 
 ---
 
@@ -261,26 +261,14 @@ assignments directly on ordered single-allele observations.
   illustrate how to [report competing histories](genetic_kinship/README.md#read-an-uncertain-comparison)
   when rankings shift across marker selections or chromosome omissions.
 * **Experimental local phase review (Python API only):** The pure-NumPy
-  `genetic_kinship.phase_review` subpackage ([local phase review](genetic_kinship/README.md#local-phase-review-experimental),
-  [v0 specification](genetic_kinship/PHASE_REVIEW_PLAN.md)) compares
-  genuine sharing boundaries against phase switches on a supplied window
-  without a C++ compiler or Discovery. Modern high-coverage phased
-  carriers typically span `5–10 cM` with at most one switch, fitting the
-  single-switch `sumprod` model directly; ancient GLIMPSE2-imputed
-  genomes often carry multiple natural switch errors per `10 cM`, so
-  single-switch `sumprod` can absorb extra switches into a false
-  boundary. When modern phased carriers exist for a historical locus,
-  place a modern partner-blinded phased carrier in `P0` (`PDS`, `PPS`,
-  or `PDDS`, masking originally missing array sites) and pass ancient
-  genomes strictly as raw single-allele observations (`SingleAllele`,
-  `S`) so GLIMPSE2 switch errors and imputation never enter the fit.
-  Reserve GLIMPSE2-imputed ancient `P0` layouts for ancient-only loci or
-  four-way ancient-anchored checks; when `multi_switch_mimic` fires,
-  inspect unconstrained `fhmm` per-bin tracks alongside narrower windows
-  (such as `2–6 cM`), expect held-out heterozygous orientation selection
-  to abstain across unlocalized ancient switch zones, and decompose
-  four-way `background_subgroup` rejections into three-person sub-trios
-  to separate opposite-homolog bridges from pairwise sharing failures.
+  `genetic_kinship.phase_review` subpackage compares sharing boundaries against
+  phase switches on a supplied window (`PDS`, `PSS`, `PDDS`, or `PPS`) without
+  a C++ compiler or Discovery. See the
+  [local phase review guide](genetic_kinship/README.md#local-phase-review-experimental)
+  for typed inputs, focal-carrier selection, window-width guidance, and
+  sub-trio decomposition, and the
+  [v0 specification](genetic_kinship/PHASE_REVIEW_PLAN.md) for the underlying
+  model contract.
 
 ---
 
@@ -305,9 +293,13 @@ python3 -B -m genetic_network expand "$panel" --state work/jewish-10.sqlite \
 Each request records the panel digest, pair, and proposed interval; rerunning
 returns open work without duplicating requests. The originating study computes
 the underlying raw-genome or imputed measurements on two disjoint reserved
-marker sets and supplies a [return file](FORMAT.md#returning-an-independent-measurement). Conflicting
-returns abort the transaction; identical returns are idempotent. A new panel
-revision requires a new database (keep the previous register for replay).
+marker sets and supplies a [return file](FORMAT.md#returning-an-independent-measurement).
+The default protocol enforces a `12 cM` minimum autosomal tract length
+(`reserved-autosomal-ibd1-v1`); pass `--min-tract-cm X` on `expand` or `place`
+when a study's calibration supports another threshold, binding the register to
+its explicit protocol string. Conflicting returns abort the transaction;
+identical returns are idempotent. A new panel revision or protocol requires a
+new database (keep the previous register for replay).
 
 ### Advance automatically from an observation directory
 

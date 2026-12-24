@@ -9,10 +9,11 @@ neither a relationship degree nor a date of common ancestry.
 
 The examples use the [synthetic register](examples/lineages/source.txt).
 Run them from the repository root or the archive's `source/` directory
-with Python 3.10 or later. Discovery 0.8.0 provides `genetic-network-lineages`
-as an alternative to `python3 -m genetic_network.lineages`. Each command writes tab-separated
-tables to a new directory. It leaves the panel, placements, requests,
-SQLite register and Genetic Kinship scores unchanged.
+with Python 3.10 or later. The installed console command
+`genetic-network-lineages` is equivalent to `python3 -m genetic_network.lineages`.
+Each command writes tab-separated tables to a new directory. It leaves
+the panel, placements, requests, SQLite register and Genetic Kinship
+scores unchanged.
 
 ## Find people on a branch
 

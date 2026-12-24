@@ -25,7 +25,7 @@ cannot supply the independent observations required for Discovery links.
 
 - Follow [`FORMAT.md`](FORMAT.md) and [`PEDIGREES.md`](PEDIGREES.md) for JSONL panel records, optional pedigree evidence files, and read-only CLI behavior.
 - Preserve canonical JSONL digest stability and backwards-compatible reading of `schema: 1` panels. Any format change in [`genetic_network/model.py`](genetic_network/model.py) should note compatibility with downstream readers (such as `genetic-networks/schema_v1.py`).
-- Keep read-only commands (`placements`, `reconsider`, `calibrate`, `genetic_network.pedigrees`) strictly free of side effects on panels or SQLite state files.
+- Keep read-only commands (`placements`, `calibrate`, `concordance`, `reconsider`, `genetic_network.pedigrees`, `genetic_network.loci`, `genetic_network.lineages`) strictly free of side effects on panels or SQLite state files.
 
 ## Verification Before Opening a PR
 
@@ -67,6 +67,12 @@ worked results and the example's checks in agreement.
 ```sh
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
     python3 -B examples/research_workflow.py work/trio
+```
+
+When changing experimental helpers under [`tools/experimental/`](tools/experimental/README.md), run their unit test suite:
+
+```sh
+OPENBLAS_NUM_THREADS=1 python3 -B -m unittest discover -s tools/experimental -v
 ```
 
 When changing imported application tables, also run the source-rebuilding check against the pinned study repository:

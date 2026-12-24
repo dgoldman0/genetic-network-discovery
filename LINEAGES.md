@@ -1,12 +1,14 @@
 # Searching Y and mitochondrial lineages
 
-The [lineage search guide](LINEAGE_SEARCH.md) describes the implementation
-in Discovery 0.8.0, its evidence format and a worked example with two panels.
-The original brief below records the design and acceptance checks.
-The [validation design](#proposed-validation-after-registry-integration)
-uses a published family to test the benefit of comparing branches.
-The source checkout adds [optional projection onto a comparison tree](LINEAGE_SEARCH.md#compare-names-on-another-reference-tree)
-for that test. The original archive records remain available in each search.
+**Archived design brief and initial validation record.** For the current user
+guide—including direct search, bulk sweeps, union mappings, reference-tree
+projection, audited crosswalks, and cohort extraction—see
+[LINEAGE_SEARCH.md](LINEAGE_SEARCH.md).
+
+This document preserves the pre-implementation brief, the initial
+[five-panel comparison](#five-panel-comparison) that evaluated
+[optional reference-tree projection](LINEAGE_SEARCH.md#compare-names-on-another-reference-tree),
+and the original [validation design](#proposed-validation-after-registry-integration).
 
 ## Five-panel comparison
 
@@ -125,9 +127,12 @@ separate from autosomal scores until there is a calibrated joint model.
 
 ## Proposed validation after registry integration
 
+*(Historical validation proposal, subsequently evaluated in the
+[five-panel comparison](#five-panel-comparison) above.)*
+
 After the next full registry update and integration, consider testing how
 many paternal and maternal leads a reviewed branch tree adds to an exact
-label search. Discovery 0.8.0 already accepts [versioned trees](LINEAGE_SEARCH.md#prepare-lineage-evidence).
+label search. Discovery already accepts [versioned trees](LINEAGE_SEARCH.md#prepare-lineage-evidence).
 The potential gain is finding people across sites and centuries whose
 samples resolve the same lineage to different depths.
 
