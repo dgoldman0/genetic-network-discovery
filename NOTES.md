@@ -41,3 +41,100 @@ Large cross-panel sweeps across the growing `genetic-networks` union (`adna-cros
    - `blank_archive()` in `genetic_network/lineages/evidence.py` intentionally requires `not row["flags"]` so a supplemental BAM-derived `method="markers"` observation cannot silently override an archive contamination or manual-call warning.
    - In practice, non-biological archive clerical anomalies—such as `SB604.SG` carrying a stray Illumina library identifier (`SB604A2_S2_L002`) in AADR's manual Y column alongside `branch=null` and `ASSESSMENT=Pass`—keep a clean BAM `YFull` `markers` call (`J-ZS4306`, `support="supported"`) permanently gated at `finding="review"` even though tree projection computes its branch relationships.
    - Open design decision: either retain the current unflagged-only rule (requiring clerical flags to be resolved upstream in the source panel extract) or define an explicit, provenance-pinned override record for reviewed non-biological archive anomalies so biological quality warnings remain non-overridable.
+
+---
+
+## Archive-wide screening, cache reuse and optional GPU/NPU acceleration
+
+**Proposed performance study for Adaptive Kinship.** Use the 22-panel sweep in
+`adna-cross-site-kinship` Study 49 as a starting workload. Its genome-wide
+screen covered 19,672,128 pairs among 6,273 people with AADR genotypes.
+Time that screen separately from segment review. For an archive-wide search,
+process pairs in blocks across panel boundaries and retain regional fits.
+In Study 5, regional fits recovered 14 documented pairs missed by the
+continental fit, and the continental fit recovered six missed regionally.
+
+### What the prototypes measured
+
+In `jewish-genetics/acceleration/04_reuse`, adding 78 comparisons to 1,989
+cached measurements took 6.67 seconds against 114.28 seconds for a fresh
+medieval replay. Both reproduced all 33 tables. The saving depends on an
+existing cache and a fixed calibration background.
+
+With 500 references already prepared, counting overlapping markers and
+mismatches for 512,000 chromosome 22 pairs took a median of 129.76 ms on
+one CPU worker, 17.95 ms on the Radeon GPU and 21.02 ms on the neural
+processing unit (NPU). The NPU matched the CPU in 130,658,000 checks across
+22 autosomes and two marker sets. These timings cover counting alone.
+
+### What to benchmark next
+
+1. **Incremental searches.** Cache counts and window scores separately.
+   Bind counts to the assays, marker masks, window definitions and counting
+   code. Refit calibration and recompute dependent scores when the background
+   changes. Keep graph traversal on the CPU.
+2. **Bulk counts.** Test optional GPU and NPU integer products in
+   `panels.moments` and `regional.window_stats` for all markers and
+   transversions. Keep frequency weighting and score reductions on the CPU
+   to preserve rounding order.
+3. **Segment review.** Profile the pairwise hidden Markov model (HMM) and
+   marker resampling separately. In Study 6, the 256-person genome-wide
+   screen took 7.00 seconds and the exhaustive search took 54.79 seconds.
+   The difference includes several operations. Test GPU batches of
+   independent pairs while preserving marker order within each chromosome.
+   Benchmark independent pedigree simulations separately with fixed seeds.
+
+Compare fresh builds, extensions and repeat searches against a multithreaded
+CPU baseline. Include setup, transfers, peak memory and total elapsed time.
+Require exact counts, missingness masks and replay outputs, including tract
+boundaries and stability votes. Keep a CPU-only path and existing discovery
+thresholds throughout. The distributed toolkit has no accelerator dependency.
+
+---
+
+## Experimental local phase review (`genetic_kinship.phase_review` v0, deferred)
+
+**Accepted standalone design:** Full specification and acceptance checks are
+preserved in [`genetic_kinship/PHASE_REVIEW_PLAN.md`](genetic_kinship/PHASE_REVIEW_PLAN.md)
+(committed at `e526ce1`, grounded in `adna-cross-site-kinship` Study 40 `c1caf83`).
+Implementation remains deferred pending explicit go-ahead.
+
+Key implementation boundaries and Study 40 review fixes to carry into v0:
+
+1. **Isolated pure-NumPy subpackage:** Register `genetic_kinship.phase_review`
+   (`__init__.py`, `validate.py`, `model.py`, `evidence.py`, plus
+   `tests/test_phase_review.py`) in `genetic_kinship/pyproject.toml` requiring
+   only Python 3.10+ and NumPy 1.23+ (no compiler, no `genetic_network`, and no
+   study checkout), leaving existing `genetic_kinship` CLI/API surfaces untouched.
+2. **Dedicated strict validator (`validate.py`):** Require typed observation
+   wrappers (`PhasedDiploid`, `UnphasedDiploid`, `SingleAllele`) for layouts
+   `PDS`, `PSS`, `PDDS`, and `PPS`, `marker_stage="unspaced"`, explicit `-1` /
+   boolean missingness (rejecting legacy single-allele missing code `2` and
+   half-missing phased pairs), external reference allele floors (`>= 14`
+   default), phase-block continuity checks across **every** phased column (`P0`
+   and `P1` in `PPS`), and pre-thinning `holdout_mask` exclusion.
+3. **Four numerical fixes carried over from Study 40 code review (`model.py`):**
+   - Guard `0.0 < error < 0.5` and replace unbounded `@lru_cache(None)` on the
+     99-point frequency LUT with `@lru_cache(maxsize=16)` to bound RAM during
+     error-sensitivity sweeps.
+   - Expose per-bin orientable sharing mass (`bin_orientable`) alongside
+     `bin_common` and suppress `bin_col0` when orientable support is absent
+     rather than returning `0.5`.
+   - Fix `fhmm()` under `PPS` to compute per-phased-person switch posteriors
+     (`exp_switches_by_person`, `s_cut_by_person`, `exp_switches_total`) rather
+     than `P0`-only `flip0`, while retaining `exp_switches_p0` / `s_any_p0` for
+     exact Study 40 replay parity.
+   - Pin Study 40 replay (`study40_replay_config(layout)`) to frozen
+     `CALIBRATION.md` cutoffs (`theta_conf = 0.55`, `theta_tv = 0.05`,
+     layout-specific `tau` and rates, `0.01 cM` per-class hash-bin thinning)
+     rather than the older `(0.70, 0.10)` function defaults, paired with an
+     unscaled default review profile (`tau = 1.0`, `calibrated = False`).
+4. **Separate reporting, abstention, and held-out het review (`evidence.py`):**
+   Keep event support, location (`model_estimate`, noting `75.9–89.9%` empirical
+   coverage of nominal 90% intervals), side, ordering, and focal-copy orientation
+   distinct; emit open flank bounds (`open_left` / `open_right`) and
+   model-disagreement / identifiability flags (`phased_dropout_unidentifiable`,
+   `coincident_opposite_copy`, `coincident_ordering_unidentifiable`,
+   `germline_recombination_ambiguous`, `multi_switch_mimic`); and select a
+   held-out heterozygous allele only when sharing, orientable mass, and
+   directional confidence all meet support floors without refitting partner calls.
