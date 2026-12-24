@@ -38,7 +38,7 @@ module invocation (`--version` prints the package version). Commands marked
 | Console command | Module form | Mode | Purpose & detailed docs |
 |---|---|---|---|
 | `adaptive-kinship` | `python3 -B -m adaptive_kinship` | Read-only on inputs | Structure-aware pair screen, 20-seed stability, matched background and first-degree review ([adaptive_kinship/README.md](adaptive_kinship/README.md)) |
-| `genetic-network` | `python3 -B -m genetic_network` | Read-only (preview / `placements` / `calibrate` / `reconsider`); stateful with `--state` | Dated `expand`, modern `place`, reassignment `calibrate`, `placements`, `reconsider`, and batch workers ([FORMAT.md](FORMAT.md)) |
+| `genetic-network` | `python3 -B -m genetic_network` | Read-only (preview / `placements` / `calibrate` / `concordance` / `reconsider`); stateful with `--state` | Dated `expand`, modern `place`, single-hop `placements`/`calibrate`, dual-carrier `concordance`, `reconsider`, and batch workers ([FORMAT.md](FORMAT.md)) |
 | `genetic-network-pedigrees` | `python3 -B -m genetic_network.pedigrees` | Read-only | Multi-hop intermediary search, group comparison, and dated trio feasibility ([PEDIGREES.md](PEDIGREES.md)) |
 | `genetic-network-loci` | `python3 -B -m genetic_network.loci` | Read-only | Chromosome-interval indexing, 3–4-person overlaps, and partner-switch junctions ([LOCI.md](LOCI.md), [BREAKPOINTS.md](BREAKPOINTS.md)) |
 | `genetic-network-lineages` | `python3 -B -m genetic_network.lineages` | Read-only | Direct Y/mtDNA branch search, trio checks, and optional reference-tree projection ([LINEAGE_SEARCH.md](LINEAGE_SEARCH.md)) |
@@ -124,6 +124,19 @@ read-only. Append `--out work/example` to write four tables (`summary`,
   unbroken overlap leaves the identity of the inherited chromosome copy
   unresolved. The [backward search comparison](https://github.com/dgoldman0/adna-cross-site-kinship/tree/4f9a783bc6b0436f9ee9f1be7d7a84d3b447c447/19_backward_snowball)
   supports keeping these placement priorities unchanged.
+
+* **Dual-carrier concordance (`concordance`)** tightens modern placement to a
+  closed same-locus triangle: the same modern seed must match *both* linked
+  historical people directly on an interval overlapping their measured
+  historical link (undirected across contemporaneous dates, reading any
+  confirmed links in `--state` read-only). Supply `--blocks` (`block` and
+  `person` TSV) to calibrate observed quartets, binned loci, and participants
+  against matched-block reassignments, with optional `--movable-only`,
+  `--exclude` leave-one-out holdouts, and `--any-chrom-control`.
+
+```sh
+python3 -B -m genetic_network concordance "$panel" --out work/concordance
+```
 
 ### Search through relatives, intermediaries, and groups (`pedigrees`)
 

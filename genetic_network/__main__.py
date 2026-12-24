@@ -4,6 +4,7 @@ from pathlib import Path
 import sqlite3
 
 from .automation import advance
+from .concordance import calibrate_concordance, concordance
 from .coordinator import coordinate
 from .continuity import MINIMA, blocks_from, calibrate
 from . import __version__
@@ -46,6 +47,19 @@ def main():
     check.add_argument("--minima",nargs="+",default=MINIMA)
     check.add_argument("--seed",type=int,default=1348)
     check.add_argument("--draws",type=int,default=9999)
+    conc = sub.add_parser("concordance", help="evaluate dual-carrier same-locus concordance (read-only)")
+    conc.add_argument("panel", type=Path)
+    conc.add_argument("--out", type=Path, help="new directory for tables")
+    conc.add_argument("--state", type=Path, help="existing register to read without issuing work")
+    conc.add_argument("--minimum", help="minimum overlap length in cM when enumerating without --blocks")
+    conc.add_argument("--bin-cm", default="10", help="locus bin width in cM (default 10)")
+    conc.add_argument("--exclude", nargs="+", default=(), help="historical people to exclude symmetrically")
+    conc.add_argument("--blocks", type=Path, help="TSV columns block and person for matched reassignment")
+    conc.add_argument("--minima", nargs="+", default=None, help="overlap thresholds in cM for --blocks calibration")
+    conc.add_argument("--seed", type=int, default=1348)
+    conc.add_argument("--draws", type=int, default=9999)
+    conc.add_argument("--movable-only", action="store_true", help="restrict --blocks calibration to blocks of size >= 2")
+    conc.add_argument("--any-chrom-control", action="store_true", help="include an any-chromosome specificity control with --blocks")
     check = sub.add_parser("reconsider", help="review missing historical pairs without issuing work")
     check.add_argument("panel", type=Path)
     check.add_argument("--methods", type=Path, required=True, help="JSON object of versions and required modes")
@@ -63,6 +77,25 @@ def main():
         if args.mode == "calibrate":
             result = calibrate(panel,blocks_from(args.blocks),state=args.state,minima=args.minima,
                                draws=args.draws,seed=args.seed)
+        elif args.mode == "concordance":
+            if args.blocks is not None:
+                require(args.minimum is None, "Use --minima rather than --minimum with --blocks")
+                minima = MINIMA if args.minima is None else args.minima
+                result = calibrate_concordance(
+                    panel, blocks_from(args.blocks), state=args.state, minima=minima,
+                    draws=args.draws, seed=args.seed, movable_only=args.movable_only,
+                    exclude=args.exclude, any_chrom_control=args.any_chrom_control,
+                    bin_cm=args.bin_cm,
+                )
+            else:
+                require(
+                    args.minima is None and not args.movable_only and not args.any_chrom_control,
+                    "--minima, --movable-only, and --any-chrom-control require --blocks",
+                )
+                result = concordance(
+                    panel, state=args.state, minimum=args.minimum,
+                    exclude=args.exclude, bin_cm=args.bin_cm,
+                )
         elif args.mode == "reconsider":
             methods = decode(args.methods.read_text(encoding="utf-8"))
             lines = args.evidence.read_text(encoding="utf-8").splitlines() if args.evidence else []
