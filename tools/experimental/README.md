@@ -90,6 +90,48 @@ python3 -B tools/experimental/merge_panels.py \
   --out work/merged_screen_bundle
 ```
 
+## `select_cohort.py` — Declarative cohort selector (`cohort_schema: 1`) for bundles & graphs
+
+Extracts reproducible, provenance-pinned cohorts from a packed `Adaptive Kinship`
+bundle (`bundle`), a `schema: 1` `Genetic Network Discovery` panel or merged
+registry (`graph`), or both synchronized in one cohort directory (`both`) from a
+single JSON specification (`cohort_schema: 1`). Supports ordered roles (`focal`,
+`anchor`, `background`), global `exclude`, metadata/panel/date-overlap filters,
+deterministic per-group caps (`cap`, e.g. site or family caps), and
+ancestry-space neighborhoods (`neighbors` over a `prescreen_global.py`
+`embedding.npz` with `mean`, `per_seed`, `centroid`, or `min` distance modes and
+optional `min_ratio` / `mutual_min_ratio` / hold exclusions).
+
+In `graph` mode, extracted cohorts keep per-link `network` cross-map tags intact
+while moving `person.networks` into `source_networks`, re-binding `pedigrees.jsonl`,
+materializing deduplicated standalone `lineages.jsonl` from union mappings, and
+pruning `projection.jsonl` (including unused `origins`) so all read-only
+`genetic_network` commands run directly on the cohort with zero edits to core
+packages. `graph` mode without `--embedding` uses Python 3.10+ stdlib only.
+
+```sh
+# 1. Extract a genotype bundle cohort (e.g. pair-centered or site-capped):
+python3 -B tools/experimental/select_cohort.py bundle \
+  --bundle work/merged_screen_bundle \
+  --embedding work/global_prescreen/embedding.npz \
+  --spec cohort.json \
+  --out work/pair_cohort
+
+# 2. Extract a standalone graph cohort (with pedigrees, lineages & projection)
+#    from a genetic-networks release:
+python3 -B tools/experimental/select_cohort.py graph \
+  --registry /path/to/genetic-networks/current \
+  --spec cohort.json \
+  --out work/steppe_graph_cohort
+
+# 3. Extract synchronized genotype bundle + graph into one cohort directory:
+python3 -B tools/experimental/select_cohort.py both \
+  --bundle work/merged_screen_bundle \
+  --registry /path/to/genetic-networks/current \
+  --spec cohort.json --sync intersection \
+  --out work/unified_cohort
+```
+
 ## `prescreen_global.py` — Global OOF-SVD pre-screener & uniform-mask duplicate guard
 
 Operates strictly on a prepared packed bundle (`panel.tsv`, `markers.snp`,
@@ -192,6 +234,12 @@ python3 -B tools/experimental/format_network.py ancibd-screens \
 - **Fail-closed merging (`merge_panels.py`):** Rejects mismatched `snp_sha256`
   grids, duplicate `genetic_id` rows (unless `--on-duplicate-id keep-first` is
   passed), and duplicate `PRIMARY` `master_id` values across distinct profiles.
+- **Strict declarative cohort schema (`select_cohort.py`):** Rejects unknown
+  JSON keys, duplicate JSON keys, forward role references in `neighbors.seeds`,
+  mismatched `embedding.npz` `snp_sha256` digests, companion release mismatches,
+  empty selections, and partial bundle/graph mismatches under default
+  `--sync strict`. Keeps `panel.tsv` `role` intact while recording cohort roles
+  in `cohort_role` and `cohort_members.tsv`.
 - **Mixed-density duplicate & SVD guard (`prescreen_global.py`):** Automatically
   restricts duplicate-guard centering and OOF-SVD to the uniform overlap mask
   when `--query-bundle`, `--query-ids`, or `--uniform-bundle-mask` is set, and
