@@ -222,6 +222,24 @@ search. A union file may add holds and trees. All observations enter
 through the source mappings. Reissue any optional pedigree and date
 files for the union digest.
 
+### Extracting a standalone cohort from a merged release
+
+Because union-mapping mode is triggered by `networks` on historical
+`person` records and verifies that every observed individual in each
+mapped source panel remains mapped, subsetting a merged release to a
+partial cohort requires converting the extract into a standalone panel:
+omit `person["networks"]` (recording original panel names in a separate
+provenance field such as `source_networks`), retain each `link["network"]`
+tag so cross-map guards in `loci` and `pedigrees` stay intact, rebind
+filtered `pedigrees.jsonl` records to the new cohort digest, materialize
+deduplicated direct `observation`, `tree`, and `hold` records into a
+standalone `lineages.jsonl`, and rebind any `projection.jsonl` to the new
+release and reconciled `observations_sha256` while dropping empty
+projection trees and pruning unused entries from `origins`. The
+experimental [`tools/experimental/select_cohort.py`](tools/experimental/README.md)
+helper automates these steps for both packed genotype bundles and
+`schema: 1` graphs.
+
 ## Compare names on another reference tree
 
 Use `--projection FILE` when a study has reviewed a set of archive labels

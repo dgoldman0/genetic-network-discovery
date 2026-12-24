@@ -192,7 +192,12 @@ python3 -B -m genetic_network.lineages "$d/east.jsonl" "$d/east-calls.jsonl" \
 
 Pass `--projection FILE` to run an [optional reference-tree comparison](LINEAGE_SEARCH.md#compare-names-on-another-reference-tree)
 matching reviewed archive labels at different tree depths without altering the
-underlying calls.
+underlying calls. When [extracting a partial cohort from a merged release](LINEAGE_SEARCH.md#extracting-a-standalone-cohort-from-a-merged-release),
+omit `person["networks"]` (keeping panel provenance in `source_networks` and
+preserving `link["network"]` cross-map tags), materialize standalone
+`lineages.jsonl` observations, and prune unused projection `origins` so every
+read-only Discovery command runs directly on the cohort without `--source`
+mappings (automated by [`tools/experimental/select_cohort.py`](tools/experimental/README.md)).
 
 ### Read-only network audits (`placements`, `calibrate`, `reconsider`)
 
