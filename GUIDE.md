@@ -264,8 +264,18 @@ assignments directly on ordered single-allele observations.
   single-switch `sumprod` model directly; ancient GLIMPSE2-imputed
   genomes often carry multiple natural switch errors per `10 cM`, so
   single-switch `sumprod` can absorb extra switches into a false
-  boundary. When `multi_switch_mimic` fires, inspect the unconstrained
-  `fhmm` per-bin tracks or review narrower windows (such as `2–5 cM`).
+  boundary. When modern phased carriers exist for a historical locus,
+  place a modern partner-blinded phased carrier in `P0` (`PDS`, `PPS`,
+  or `PDDS`, masking originally missing array sites) and pass ancient
+  genomes strictly as raw single-allele observations (`SingleAllele`,
+  `S`) so GLIMPSE2 switch errors and imputation never enter the fit.
+  Reserve GLIMPSE2-imputed ancient `P0` layouts for ancient-only loci or
+  four-way ancient-anchored checks; when `multi_switch_mimic` fires,
+  inspect unconstrained `fhmm` per-bin tracks alongside narrower windows
+  (such as `2–6 cM`), expect held-out heterozygous orientation selection
+  to abstain across unlocalized ancient switch zones, and decompose
+  four-way `background_subgroup` rejections into three-person sub-trios
+  to separate opposite-homolog bridges from pairwise sharing failures.
 
 ---
 
