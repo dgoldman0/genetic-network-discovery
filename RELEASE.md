@@ -9,9 +9,9 @@ segment calls and network records stay unchanged.
 ## Install the toolkit
 
 Use Python 3.10 or later. The combined installation needs Linux, NumPy
-1.23 or later, SciPy 1.9 or later, `gcc` and a C++17 compiler named
-`g++`. Pip installs the Python dependencies. The numerical wheels
-include native sources and compile them in temporary storage at run time.
+1.23 or later, SciPy 1.9 or later, `gcc`, and `g++` (C++17). Pip installs
+the Python dependencies. The numerical wheels include native sources and
+compile them in temporary storage at run time.
 
 From the extracted archive directory, verify the files and install all three
 local wheels in a new environment.

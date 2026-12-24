@@ -28,7 +28,7 @@ only the packages you need in a fresh Python 3.10+ environment:
 | All three packages | `python3 -m pip install . ./adaptive_kinship ./genetic_kinship` |
 
 Discovery alone runs anywhere with the Python 3.10+ standard library. Both
-numerical packages require Linux, NumPy, and a C++17 compiler named `g++`;
+numerical packages require Linux, NumPy, and `g++` (C++17);
 Adaptive Kinship also requires SciPy and `gcc`. Existing `schema: 1` panels
 and registers keep their original bindings.
 

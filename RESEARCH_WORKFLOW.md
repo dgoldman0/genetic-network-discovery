@@ -36,7 +36,7 @@ starts with people and compares whole family histories.
 The [example program](examples/research_workflow.py) generates A, B, C and
 32 outside references once. It runs the three packages, prepares the files
 that a study would supply and checks the results described below. Use
-Linux, Python 3.10 or later, `gcc` and a C++17 compiler named `g++`.
+Linux, Python 3.10 or later, `gcc`, and `g++` (C++17).
 From the repository root in a fresh Python environment, run
 
 ```sh

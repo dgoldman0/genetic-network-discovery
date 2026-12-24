@@ -22,10 +22,10 @@ a result when the two pairwise comparisons leave several histories tied.
 
 ## Installation
 
-Use Python 3.10 or later on Linux with NumPy and a C++17 compiler named
-`g++`. The installer includes the C++ sources. Each fit compiles the
-required forward calculation in temporary storage. From the repository
-root, install the numerical package alone with
+Use Python 3.10 or later on Linux with NumPy and `g++` (C++17). The
+installer includes the C++ sources. Each fit compiles the required forward
+calculation in temporary storage. From the repository root, install the
+numerical package alone with
 
 ```sh
 python3 -m pip install ./genetic_kinship
