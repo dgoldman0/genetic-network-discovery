@@ -322,8 +322,9 @@ def calibrate_concordance(
     excluded = _parse_excluded(panel, exclude)
     sub_blocks, block_meta = _validate_blocks(panel, blocks, excluded)
 
+    base_min = levels[0]
     pending, decisions = snapshot(state, panel)
-    all_entries, pair_spans = _active_graph(panel, decisions, panel.minimum, excluded)
+    all_entries, pair_spans = _active_graph(panel, decisions, base_min, excluded)
     require(all_entries, "No active non-excluded entries to calibrate")
     require({e.origin for e in all_entries} <= set(block_meta), "Cover all active entry origins")
 
@@ -332,7 +333,6 @@ def calibrate_concordance(
     else:
         entries = all_entries
 
-    base_min = levels[0]
     (
         trio_rows,
         n_trios,

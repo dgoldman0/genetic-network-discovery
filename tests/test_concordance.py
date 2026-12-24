@@ -243,6 +243,38 @@ class ConcordanceTest(unittest.TestCase):
         self.assertEqual(res2["summary"][0][0]["loci"], 1)
         self.assertEqual(res2["loci"][0][0]["max_overlap_cm"], "10")
 
+    def test_calibrate_minima_above_panel_minimum_filters_short_entries_consistently(self):
+        # Panel has min_cm=4 with one 12 cM seed (S_long) and one 6 cM seed (S_short).
+        panel = Panel([
+            dict(kind="panel", schema=1, name="short-entry-check", build="GRCh37", min_cm="4"),
+            person("A", 1200, root=True),
+            person("B", 1200),
+            person("C", 1200),
+            dict(kind="participant", id="M1"),
+            dict(kind="participant", id="M2"),
+            dict(kind="participant", id="M3"),
+            dict(kind="entry", seed="S_long", a="M1", b="M2", origin="A", span=[1, 1000, 2200, "10", "22"]),
+            dict(kind="entry", seed="S_long", a="M1", b="M2", origin="B", span=[1, 1000, 2200, "10", "22"]),
+            dict(kind="entry", seed="S_short", a="M2", b="M3", origin="A", span=[2, 1000, 1600, "10", "16"]),
+            dict(kind="entry", seed="S_short", a="M2", b="M3", origin="C", span=[2, 1000, 1600, "10", "16"]),
+            dict(kind="link", a="A", b="B", span=[1, 1000, 2200, "10", "22"], ref="AB_chr1"),
+            dict(kind="link", a="A", b="C", span=[3, 1000, 2200, "10", "22"], ref="AC_chr3"),
+        ])
+        enum8 = concordance(panel, minimum="8")
+        cal8 = calibrate_concordance(
+            panel, [["A", "B", "C"]], minima=["8"], draws=99, seed=7, any_chrom_control=True
+        )
+        # Summary and participant counts must match concordance(minimum="8"), excluding 6 cM S_short.
+        self.assertEqual(cal8["summary"][0][0]["active_entries"], enum8["summary"][0][0]["active_entries"])
+        self.assertEqual(cal8["summary"][0][0]["active_entries"], 2)
+        self.assertEqual(cal8["summary"][0][0]["multi_origin_seeds"], 1)
+        self.assertEqual(cal8["participants"][0], enum8["participants"][0])
+        # any_chrom_control at minima=["8"] sees only S_long (1 hit), not 6 cM S_short.
+        self.assertEqual(cal8["sensitivity"][0][0]["minimum_cm"], "any_chrom")
+        self.assertEqual(cal8["sensitivity"][0][0]["obs_trios"], 1)
+        self.assertEqual(cal8["sensitivity"][0][1]["minimum_cm"], "8")
+        self.assertEqual(cal8["sensitivity"][0][1]["obs_trios"], 1)
+
     def test_validation_guards_and_cli(self):
         panel = _rich_panel()
         with self.assertRaises(ValueError):
