@@ -1,10 +1,12 @@
-# Experimental format-packing and Poseidon helpers (`tools/experimental/`)
+# Experimental conversion, pre-screening, and validation helpers (`tools/experimental/`)
 
-This directory holds standalone, experimental conversion helpers that are **not**
+This directory holds standalone, experimental helpers that are **not**
 packaged into the released `genetic-network-discovery`, `genetic-kinship`, or
-`adaptive-kinship` wheels. They require only Python 3.10+ and NumPy (zero
-third-party YAML or bioinformatics dependencies), keeping upstream archive
-curation outside the core toolkit as defined in [SCOPE.md](../../SCOPE.md).
+`adaptive-kinship` wheels. They require only Python 3.10+ and NumPy in their
+default modes (zero third-party YAML or bioinformatics dependencies), keeping
+upstream archive curation, large multi-continental pre-screens, cross-package
+diagnostics, and curated JSONL serialization outside the core wheels as
+defined in [SCOPE.md](../../SCOPE.md).
 
 ## `poseidon_to_roster.py` — Poseidon package metadata & pre-flight adapter
 
@@ -88,6 +90,85 @@ python3 -B tools/experimental/merge_panels.py \
   --out work/merged_screen_bundle
 ```
 
+## `prescreen_global.py` — Global OOF-SVD pre-screener & uniform-mask duplicate guard
+
+Operates strictly on a prepared packed bundle (`panel.tsv`, `markers.snp`,
+`panel.npz`) with zero archive-specific or geographic coupling. Runs a
+single-pass 22-autosome BLAS GEMM across three disjoint chromosome folds
+(`chrom % 3`), a uniform-overlap-mask 22-autosome duplicate-skeleton guard
+(`identity_audit.tsv`, `identity_centers.tsv`), and a 3-fold out-of-fold
+rank-`k` symmetric SVD mismatch screen with MAD calibration
+(`prescreen_leads.tsv`, `calibration.tsv`, plus a reusable `embedding.npz`
+for `stage2_validate.py`):
+
+```sh
+# 1. All-vs-all multi-continental pre-screen:
+python3 -B tools/experimental/prescreen_global.py \
+  --bundle work/merged_screen_bundle \
+  --rank 25 --group-col source_bundle --cross-group-only \
+  --out work/global_prescreen
+
+# 2. Mixed-density query screen (e.g. 1240K query bundle vs denser background),
+#    automatically centering both the duplicate guard and SVD on uniform overlap:
+python3 -B tools/experimental/prescreen_global.py \
+  --bundle work/merged_screen_bundle \
+  --query-bundle cohort --rank 25 \
+  --out work/query_prescreen
+```
+
+## `stage2_validate.py` — Parameterized Stage-2 nearest-peer validation runner
+
+Runs the recurring pseudo-haploid deep-audit battery on nominated pairs
+(`--pair A B` or `--pairs-tsv`) from a packed bundle and optional
+`embedding.npz`: pair-specific nearest-`k` unrelated peer selection (with
+generic `--peer-exclude-col`, `--exclude-pairs`, and `--peer-min-ratio`),
+ungated 4-way (`fwd/rev × all/tv`) two-state pHMM, 6-class substitution
+balance (`substitutions.tsv`), and unrelated peer-null interval calibration
+(`tracts.tsv`, default 15 peers = 135 intervals), writing explicit peer
+provenance (`peers.tsv`) without emitting kinship verdicts. Optional
+`--with-pedigree-model` and `--with-genetic-kinship [--loco]` flags call the
+separately installed packages only when explicitly requested:
+
+```sh
+OPENBLAS_NUM_THREADS=1 python3 -B tools/experimental/stage2_validate.py \
+  --bundle work/merged_screen_bundle \
+  --embedding work/global_prescreen/embedding.npz \
+  --pairs-tsv work/global_prescreen/prescreen_leads.tsv --max-pairs 50 \
+  --peer-k 30 --peer-exclude-col tv_only_guard=1 --null-peers 15 \
+  --with-pedigree-model --with-genetic-kinship --loco \
+  --out work/stage2_audit
+```
+
+## `format_network.py` — Curated `schema: 1` serializer & `ancIBD` screen formatter
+
+Stdlib-only serializer enforcing [SCOPE.md](../../SCOPE.md)'s explicit human-review
+boundary between screening and publication:
+
+- **`panel`**: converts explicitly study-curated TSVs (`--people`, optional
+  `--links`, `--births`, `--arms`, `--holds`) into canonical `schema: 1`
+  `panel.jsonl`, optional `evidence.jsonl`, and `network_manifest.tsv`,
+  failing closed if any measured link crosses a held pair or reserved person.
+- **`ancibd-screens`**: formats reviewed `ancIBD` segment TSVs (supporting
+  both native `StartM/EndM` `ch_all.tsv` and Stage-3 `pair`/`start_cm`
+  dialects) bound to an existing `panel.jsonl` release digest into
+  `genetic-network-loci --screens` JSONL rows (`basis=screen`).
+
+```sh
+# Serialize curated TSVs into canonical schema: 1 JSONL:
+python3 -B tools/experimental/format_network.py panel \
+  --name "Curated Cohort" --build GRCh37 --min-cm 4 \
+  --people curated/people.tsv --links curated/links.tsv \
+  --births curated/births.tsv --holds curated/holds.tsv \
+  --out work/curated_panel
+
+# Format reviewed ancIBD tracts for read-only genetic-network-loci --screens:
+python3 -B tools/experimental/format_network.py ancibd-screens \
+  --panel work/curated_panel/panel.jsonl \
+  --ancibd results/ch_all.tsv --source ancIBD_v0.8 \
+  --match-master-id --min-cm 8 --min-snp-density 220 \
+  --out work/ancibd_screens
+```
+
 ## Guardrails
 
 - **Poseidon checksum & sex-aware QC (`poseidon_to_roster.py`):** Fails closed
@@ -111,9 +192,18 @@ python3 -B tools/experimental/merge_panels.py \
 - **Fail-closed merging (`merge_panels.py`):** Rejects mismatched `snp_sha256`
   grids, duplicate `genetic_id` rows (unless `--on-duplicate-id keep-first` is
   passed), and duplicate `PRIMARY` `master_id` values across distinct profiles.
+- **Mixed-density duplicate & SVD guard (`prescreen_global.py`):** Automatically
+  restricts duplicate-guard centering and OOF-SVD to the uniform overlap mask
+  when `--query-bundle`, `--query-ids`, or `--uniform-bundle-mask` is set, and
+  masks detected duplicate holds before SVD fitting so identical skeletons do
+  not absorb low-rank ancestry axes.
+- **No automated link promotion (`stage2_validate.py`, `format_network.py`):**
+  `stage2_validate.py` emits purely descriptive diagnostics and peer provenance,
+  while `format_network.py` accepts only explicitly curated TSV inputs (failing
+  closed on held-pair links) and keeps `ancIBD` imports tagged as `basis=screen`.
 
 ## Verification
 
 ```sh
-python3 -B -m unittest discover -s tools/experimental -v
+OPENBLAS_NUM_THREADS=1 python3 -B -m unittest discover -s tools/experimental -v
 ```
