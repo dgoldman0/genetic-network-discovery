@@ -18,3 +18,26 @@ The portable `schema: 1` panel model (`genetic_network/model.py`) and all read-o
    - Keep `Adaptive Kinship` at `12 cM` until pseudo-haploid shorter-tract extraction and pair-level gating are explicitly calibrated.
 
 **Motivation and scope boundary:** Empirical calibration on medieval Jewish cohorts (`jewish-genetics` Study 13) shows `12 cM` remains an appropriate conservative default for single-hop placement and cross-era screening (where shorter segments inflate geometric overlap), while calibrated imputed diploid `8–12 cM` segments add substantial signal under dual-carrier same-locus concordance and multi-carrier locus inspection. Making `genetic_network`'s return/observation reader configurable lets calibrated imputed segments enter Discovery directly under an explicit protocol while keeping `Adaptive Kinship`'s pseudo-haploid HMM thresholds unchanged until separately calibrated.
+
+---
+
+## Multi-panel cross-sweep and Stage-2 pseudo-haploid validation candidates
+
+Large cross-panel sweeps across the growing `genetic-networks` union (`adna-cross-site-kinship` Studies 46 and 49: `6,088` to `6,463` historical profiles, `17.39M` to `19.67M` AADR `2M` pairs) currently combine toolkit engines (`genetic_network.model.Panel`, `genetic_kinship` `fit_trio` / `fit_unordered_trio`, and `pedigree_model`) with study-local scripts because three repeated operations do not yet exist as packaged toolkit commands:
+
+1. **Global multi-continental Stage-1 pre-screener & `22`-autosome duplicate guard (`adaptive_kinship`):**
+   - `adaptive-kinship screen` is designed for single-region cohorts (`~50–1,500` people) using hierarchical local baselines and `20`-seed stability, and does not scale directly to `N >= 5,000` multi-continental matrices spanning divergent macro-regions.
+   - A companion global pre-screen mode (single-pass BLAS `22`-chromosome GEMM accumulation, `3`-chromosome-fold out-of-fold low-rank symmetric SVD mismatch expectation for all SNPs and transversions with MAD calibration, and a full `22`-autosome cross-panel duplicate-skeleton audit) runs `19.67M` pairs in `~3 minutes` and feeds nominated leads into Stage-2 review without cross-study script chaining.
+
+2. **Reusable Stage-2 nearest-peer pseudo-haploid validation bundle (`adaptive_kinship` / `genetic_kinship`):**
+   - Across regional and cross-panel studies (`adna-cross-site-kinship` Studies 32–49), deep validation of pseudo-haploid leads has converged on one recurring pipeline: selecting `k = 30` nearest unrelated high-coverage non-minus peers in the low-rank SVD mismatch embedding (excluding known relatives and mutual peer relatives below `r = 0.94`), running the ungated `4`-way (`fwd/rev × all/tv`) two-state pHMM alongside `pedigree_model` (`all_c10`, `tv_c6`) and `genetic_kinship` pairwise degree ladders, testing every called tract against a `15`-peer (`135`-interval) unrelated null (`30` endpoint × peer + `105` peer × peer intervals), auditing `6`-class substitution balance, and running `22`-chromosome LOCO jackknifes.
+   - Packaging this validation battery behind a single CLI/API entry point (with explicit peer provenance and seed pinning) would turn future study scripts into thin wrappers over the toolkit.
+
+3. **Bulk all-vs-all cross-panel lineage sweeper (`genetic_network.lineages`):**
+   - `genetic-network-lineages` is optimized for single-anchor (`--start`) and historical trio (`--trio`) queries. Enumerating all disjoint cross-panel Y-DNA and mtDNA matches (exact, nested ancestor/descendant, and exact dual-system `Y + mt`) within a birth-gap bound (`<= 180 yr`) across `6,463` people currently requires walking `projection.jsonl` directly with an inverted index.
+   - Adding a read-only bulk cross-panel sweep mode (respecting union mappings, reviewed holds, and declared multi-origin projections) would keep large union lineage audits inside `genetic_network.lineages` with standard provenance hashes.
+
+4. **Review policy for flagged blank archive placeholders alongside BAM `markers` calls (`genetic_network.lineages`):**
+   - `blank_archive()` in `genetic_network/lineages/evidence.py` intentionally requires `not row["flags"]` so a supplemental BAM-derived `method="markers"` observation cannot silently override an archive contamination or manual-call warning.
+   - In practice, non-biological archive clerical anomalies—such as `SB604.SG` carrying a stray Illumina library identifier (`SB604A2_S2_L002`) in AADR's manual Y column alongside `branch=null` and `ASSESSMENT=Pass`—keep a clean BAM `YFull` `markers` call (`J-ZS4306`, `support="supported"`) permanently gated at `finding="review"` even though tree projection computes its branch relationships.
+   - Open design decision: either retain the current unflagged-only rule (requiring clerical flags to be resolved upstream in the source panel extract) or define an explicit, provenance-pinned override record for reviewed non-biological archive anomalies so biological quality warnings remain non-overridable.
