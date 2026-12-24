@@ -330,6 +330,35 @@ that a history is true. All outcomes stay `review_only`. The
 [fifth-relative experiment](https://github.com/dgoldman0/genetic-network-discovery/blob/main/applications/complex_kinship/fifth_relative/README.md)
 measures the consequences of this rule on simulated families.
 
+### Local phase review (experimental)
+
+For a supplied autosomal interval where one or two participants carry phased
+diploid haplotypes alongside unphased diploid or single-allele relatives
+(layouts `PDS`, `PSS`, `PDDS`, or `PPS`), the standalone subpackage
+`genetic_kinship.phase_review` compares five local inheritance and orientation
+hypotheses: continuous common-copy sharing, a phase switch, a genuine sharing
+boundary, a combined boundary and phase switch, or background/subgroup sharing.
+It runs with Python 3.10+ and NumPy alone—no C++ compiler, Discovery
+installation, or study checkout is required—and leaves all existing
+`genetic_kinship` commands and exports unchanged.
+
+Call `review_phase(data, layout, window)` with typed observation wrappers
+(`PhasedDiploid`, `UnphasedDiploid`, and `SingleAllele`, using `-1` for missing
+observations and rejecting legacy single-allele code `2` and half-missing
+phased pairs). The default `PhaseReviewConfig()` is explicitly uncalibrated
+(`calibrated=False`), runs on unthinned primary markers (`tau=1.0`, `error=0.01`,
+equal five-class priors), reports pooled, transition-only, and transversion-only
+views alongside thinning and error sensitivity sweeps, and keeps event support,
+shared side, event ordering, cutpoint locations (`model_estimate`), and focal
+copy orientation strictly separate. When external phase-block metadata is
+supplied, continuity is checked across every phased column before joint
+filtering; when omitted, `phase_blocks_verified` is `False`. Use
+`study40_replay_config(layout)` to opt into frozen Study 40 parameters, and
+pass `holdout_mask` to review withheld heterozygous focal sites without
+refitting partner observations. All outputs stay review-only; nominal 90%
+cutpoint intervals showed 75.9–89.9% empirical coverage under linkage in the
+[v0 phase review specification](https://github.com/dgoldman0/genetic-network-discovery/blob/main/genetic_kinship/PHASE_REVIEW_PLAN.md).
+
 ### Tests
 
 The independent gene-drop simulators are `model.simulate` for trios and

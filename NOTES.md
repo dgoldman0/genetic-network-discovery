@@ -89,14 +89,13 @@ thresholds throughout. The distributed toolkit has no accelerator dependency.
 
 ---
 
-## Experimental local phase review (`genetic_kinship.phase_review` v0, deferred)
+## Experimental local phase review (`genetic_kinship.phase_review` v0, implemented)
 
-**Accepted standalone design:** Full specification and acceptance checks are
-preserved in [`genetic_kinship/PHASE_REVIEW_PLAN.md`](genetic_kinship/PHASE_REVIEW_PLAN.md)
-(committed at `e526ce1`, grounded in `adna-cross-site-kinship` Study 40 `c1caf83`).
-Implementation remains deferred pending explicit go-ahead.
+**Standalone pure-NumPy implementation:** Implemented according to the accepted
+design in [`genetic_kinship/PHASE_REVIEW_PLAN.md`](genetic_kinship/PHASE_REVIEW_PLAN.md)
+(grounded in `adna-cross-site-kinship` Study 40 `c1caf83`).
 
-Key implementation boundaries and Study 40 review fixes to carry into v0:
+Key implementation boundaries and Study 40 review fixes carried into v0:
 
 1. **Isolated pure-NumPy subpackage:** Register `genetic_kinship.phase_review`
    (`__init__.py`, `validate.py`, `model.py`, `evidence.py`, plus

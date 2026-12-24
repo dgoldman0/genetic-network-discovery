@@ -1,6 +1,6 @@
 # Genetic Kinship v0 phase review
 
-**Accepted design, 23 December 2026. Implementation is deferred.**
+**Accepted design, 23 December 2026; v0 implemented in `genetic_kinship.phase_review` (24 December 2026).**
 
 For a nominated chromosome interval, how well can the observations distinguish
 a change in shared inheritance from a switch in the reported order of two
@@ -28,7 +28,7 @@ Use the **`genetic_kinship.phase_review` subpackage**. Register it in
 1.23+ alone, without a compiler, Discovery or a research checkout. Preserve
 the standalone package boundary described in [Contributing](../CONTRIBUTING.md).
 
-| Planned file under `genetic_kinship/` | Responsibility |
+| File under `genetic_kinship/` | Responsibility |
 |---|---|
 | `phase_review/__init__.py` | Expose `review_phase`, `PhaseReviewConfig`, `study40_replay_config(layout)`, typed observations and immutable results. |
 | `phase_review/validate.py` | Check the window, arrays, participant order, missingness, phase blocks and holdouts. |

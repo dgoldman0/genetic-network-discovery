@@ -19,7 +19,7 @@ network = ["genetic-network-discovery>=0.8.2,<0.9"]
 genetic-kinship = "genetic_kinship.__main__:main"
 
 [tool.setuptools]
-packages = ["genetic_kinship", "genetic_kinship.reporting"]
+packages = ["genetic_kinship", "genetic_kinship.reporting", "genetic_kinship.phase_review"]
 package-dir = {genetic_kinship = "."}
 include-package-data = false
 
