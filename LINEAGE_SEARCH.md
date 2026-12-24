@@ -253,9 +253,17 @@ reconciled observations indexed by key. Each reference needs two more rows.
 * Supply a [tree record](#prepare-lineage-evidence) with an empty `aliases`
   object. Use a distinct name or version for the comparison reference.
 * Supply a `project` record with `kind`, `system`, `tree`, `version`,
-  `observations` and an optional `origins` list. `observations` maps each
-  reviewed observation key to its exact original branch name, which must
-  be a node in the supplied tree. A key belongs in at most one mapping.
+  `observations` and optional `origins` and audited `crosswalk` fields.
+  `observations` maps each exact-name observation key to its exact original
+  branch name, which must be a node in the supplied tree. When a study has
+  audited non-identical nomenclatures (such as ISOGG alphanumeric paths or
+  clade-prefixed Poseidon labels verified via `y_marker` against a target
+  YFull tree), add `crosswalk` (a nonempty object mapping each observation
+  key to a distinct canonical node in `tree.parents`, strictly disjoint from
+  `observations`) together with `crosswalk_source` and a 64-hex
+  `crosswalk_sha256` digest identifying the audited crosswalk artifact.
+  When `crosswalk` is supplied, `observations` may be empty. A key belongs
+  in at most one mapping.
 
 When `origins` is omitted, only unflagged `reported` `archive`
 observations from a single original `(tree, version)` are eligible.
@@ -263,19 +271,23 @@ To combine reviewed supplemental `markers` calls or multiple source
 nomenclatures onto one common comparison tree, include an explicit
 `origins` list of distinct `{method, support, tree, version}` objects
 (allowing `method` in `archive` or `markers` and `support` in `reported`
-or `supported`). Every mapped observation must be unflagged and match a
-declared origin, and every declared origin must be used. A projection
-cannot replace a supplied source tree or include `uncertain` calls.
-No spelling normalization or prefix rule applies.
+or `supported`). Every mapped observation (in `observations` or
+`crosswalk`) must be unflagged, carry a non-null non-`uncertain` branch,
+and match a declared origin, and every declared origin must be used. A
+projection cannot replace a supplied source tree or include `uncertain`
+calls. No automatic spelling normalization or prefix rule applies.
 
 Discovery uses the reference when both observations have a mapping to
 that same tree. Other comparisons retain the original rules. With
 `--labels-only`, Discovery checks the projection and compares literal
-text. The original calls remain in `observations.tsv`. The optional
-`projection.tsv` identifies mapped observations in the query, and
-`references.tsv` gives the tree sources. The summary records the
-projection digest. An unresolved difference between reported branches
-cannot challenge a pedigree as a supported conflict.
+original text. The original calls remain untouched in `observations.tsv`
+and in the `branch_a`/`branch_b` columns of `comparisons.tsv` and
+`matches.tsv` (`same_label` tests literal original equality). The
+optional `projection.tsv` identifies mapped observations in the query
+(adding `projected_branch` and `mapped_via` columns when a crosswalk is
+used), and `references.tsv` gives the tree and crosswalk sources. The
+summary records the projection digest. An unresolved difference between
+reported branches cannot challenge a pedigree as a supported conflict.
 
 ## Sweep all pairs across a panel or union
 

@@ -154,3 +154,120 @@ class ProjectionTests(unittest.TestCase):
         flagged_proj[0] = projection_header(self.panel, Evidence(self.panel, flagged_calls))
         with self.assertRaises(ValueError):
             report(self.panel, flagged_calls, start="D", system="mt", projection=flagged_proj)
+
+    def test_audited_crosswalk_preserves_raw_labels_and_reconciles_replicates(self):
+        # Poseidon ISOGG & clade-prefixed archive calls vs AADR YFull-style calls + BAM replicate
+        calls = [
+            header(self.panel),
+            call("D", "I1-G1", system="Y", tree=None, version=None, method="archive", support="reported", id="D_pos"),
+            call("E", "G1", system="Y", tree=None, version=None, method="archive", support="reported", id="E_aadr"),
+            call("A", "R1a1a~", system="Y", tree=None, version=None, method="archive", support="reported", id="A_pos"),
+            # B has BOTH a Poseidon archive call (crosswalked to G1) and a BAM markers call (exact G1)
+            call("B", "I1-G1", system="Y", tree=None, version=None, method="archive", support="reported", id="B_pos"),
+            call("B", "G1", system="Y", tree="YFull", version="12.03-bam", method="markers", support="supported", id="B_bam"),
+        ]
+        base = Evidence(self.panel, calls)
+        by_id = {r["id"]: k for k, r in base.observations.items()}
+        cw_sha = "b" * 64
+        proj = [
+            projection_header(self.panel, base),
+            tree("Y", tree="YFull", version="12.03", aliases={}),
+            dict(
+                kind="project", system="Y", tree="YFull", version="12.03",
+                origins=[
+                    dict(method="archive", support="reported", tree=None, version=None),
+                    dict(method="markers", support="supported", tree="YFull", version="12.03-bam"),
+                ],
+                observations={by_id["E_aadr"]: "G1", by_id["B_bam"]: "G1"},
+                crosswalk={by_id["D_pos"]: "G1", by_id["A_pos"]: "G", by_id["B_pos"]: "G1"},
+                crosswalk_source="poseidon_yfull_crosswalk.tsv",
+                crosswalk_sha256=cw_sha,
+            ),
+        ]
+        res = report(self.panel, calls, start="D", system="Y", projection=proj)
+        hits = by_target(res)
+        # D (I1-G1 -> G1) vs E (G1 -> G1): exact same_branch, raw labels preserved, same_label=0
+        self.assertEqual(hits["E"]["state"], "same_branch")
+        self.assertEqual(hits["E"]["finding"], "compatible")
+        self.assertEqual(hits["E"]["shared"], "G1")
+        self.assertEqual(hits["E"]["branch_a"], "I1-G1")
+        self.assertEqual(hits["E"]["branch_b"], "G1")
+        self.assertEqual(hits["E"]["same_label"], 0)
+        # D (I1-G1 -> G1) vs A (R1a1a~ -> G): descendant match on YFull 12.03
+        self.assertEqual(hits["A"]["state"], "descendant")
+        self.assertEqual(hits["A"]["finding"], "compatible")
+        self.assertEqual(hits["A"]["shared"], "G")
+        self.assertEqual(hits["A"]["branch_b"], "R1a1a~")
+        # B's Poseidon archive + BAM markers replicates reconcile cleanly (NOT review!)
+        self.assertEqual(hits["B"]["finding"], "compatible")
+        self.assertEqual(hits["B"]["state"], "same_branch")
+
+        # Raw observations.tsv keeps untouched published strings
+        obs = {r["id"]: r for r in table(res, "observations")}
+        self.assertEqual(obs["D_pos"]["branch"], "I1-G1")
+        self.assertEqual(obs["A_pos"]["branch"], "R1a1a~")
+
+        # projection.tsv exposes both raw branch, projected_branch, and mapped_via
+        ptab = {r["key"]: r for r in table(res, "projection")}
+        self.assertEqual(ptab[by_id["D_pos"]]["branch"], "I1-G1")
+        self.assertEqual(ptab[by_id["D_pos"]]["projected_branch"], "G1")
+        self.assertEqual(ptab[by_id["D_pos"]]["mapped_via"], "crosswalk")
+        self.assertEqual(ptab[by_id["E_aadr"]]["mapped_via"], "exact")
+
+        # references.tsv records crosswalk provenance
+        refs = [r for r in table(res, "references") if r["kind"] == "crosswalk"]
+        self.assertEqual(len(refs), 1)
+        self.assertEqual(refs[0]["source"], "poseidon_yfull_crosswalk.tsv")
+        self.assertEqual(refs[0]["source_sha256"], cw_sha)
+
+        # --labels-only ignores the crosswalk and stays strictly literal (D matches B on literal "I1-G1", not E)
+        res_lit = report(self.panel, calls, start="D", system="Y", projection=proj, labels_only=True)
+        self.assertEqual(by_target(res_lit)["E"]["state"], "different_label")
+        self.assertEqual(by_target(res_lit)["E"]["finding"], "different_label")
+        self.assertEqual(by_target(res_lit)["B"]["finding"], "review")
+
+        # Crosswalk-only project row (observations={}) is valid
+        cw_only_calls = [header(self.panel), calls[1], calls[3]]
+        cw_only_base = Evidence(self.panel, cw_only_calls)
+        cw_only_ids = {r["id"]: k for k, r in cw_only_base.observations.items()}
+        cw_only_proj = [
+            projection_header(self.panel, cw_only_base),
+            tree("Y", tree="YFull", version="12.03", aliases={}),
+            dict(
+                kind="project", system="Y", tree="YFull", version="12.03",
+                observations={},
+                crosswalk={cw_only_ids["D_pos"]: "G1", cw_only_ids["A_pos"]: "G"},
+                crosswalk_source="poseidon_only.tsv",
+                crosswalk_sha256=cw_sha,
+            ),
+        ]
+        res_cw_only = report(self.panel, cw_only_calls, start="D", system="Y", projection=cw_only_proj)
+        self.assertEqual(by_target(res_cw_only)["A"]["state"], "descendant")
+
+        # Strict validation failures on malformed crosswalks
+        for mutate in (
+            lambda p: p[2].pop("crosswalk_source"),
+            lambda p: p[2].pop("crosswalk_sha256"),
+            lambda p: p[2].update(crosswalk_sha256="not-hex"),
+            lambda p: p[2].update(crosswalk={}),
+            lambda p: p[2]["crosswalk"].update({by_id["E_aadr"]: "G1"}),  # duplicate + identical branch
+            lambda p: p[2]["crosswalk"].update({by_id["D_pos"]: "I1-G1"}),  # identical to raw branch
+            lambda p: p[2]["crosswalk"].update({by_id["D_pos"]: "UNKNOWN_NODE"}),  # missing from tree
+        ):
+            bad = deepcopy(proj)
+            mutate(bad)
+            with self.assertRaises(ValueError):
+                report(self.panel, calls, start="D", system="Y", projection=bad)
+
+        # Flagged or uncertain observation cannot enter crosswalk
+        for bad_update in (dict(flags=["provisional"]), dict(support="uncertain"), dict(branch=None, support="uncertain")):
+            bad_calls = deepcopy(calls)
+            bad_calls[1].update(bad_update)
+            bad_base = Evidence(self.panel, bad_calls)
+            bad_ids = {r["id"]: k for k, r in bad_base.observations.items()}
+            bad_proj = deepcopy(proj)
+            bad_proj[0] = projection_header(self.panel, bad_base)
+            bad_proj[2]["observations"] = {bad_ids["E_aadr"]: "G1", bad_ids["B_bam"]: "G1"}
+            bad_proj[2]["crosswalk"] = {bad_ids["D_pos"]: "G1", bad_ids["A_pos"]: "G", bad_ids["B_pos"]: "G1"}
+            with self.assertRaises(ValueError):
+                report(self.panel, bad_calls, start="D", system="Y", projection=bad_proj)

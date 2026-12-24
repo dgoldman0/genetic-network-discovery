@@ -420,6 +420,6 @@ def sweep(panel, lineages, *, system=None, labels_only=False, sources=None, reco
                 total_exact=te, total_matches=tm,
             ))
         tables["network_counts"] = (net_rows, NETWORK_COUNT_FIELDS)
-    if evidence.tree_rows or evidence.mappings:
+    if evidence.tree_rows or evidence.mappings or evidence.crosswalk_rows:
         tables["references"] = (list(references(evidence)), None)
     return tables

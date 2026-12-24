@@ -164,6 +164,63 @@ class LineageSweepTests(unittest.TestCase):
         self.assertEqual(rows["B", "E"]["methods"], '["markers"]')
         self.assertIn("projection_sha256", table(res, "summary")[0])
 
+    def test_crosswalk_projection_sweep_parity_poseidon_vs_aadr(self):
+        panel = Panel(fixture())
+        calls = [
+            header(panel),
+            call("D", "I1-G1", system="Y", tree=None, version=None, method="archive", support="reported", id="D_pos"),
+            call("E", "G1", system="Y", tree=None, version=None, method="archive", support="reported", id="E_aadr"),
+            call("A", "R1a1a~", system="Y", tree=None, version=None, method="archive", support="reported", id="A_pos"),
+            call("B", "I1-G1", system="Y", tree=None, version=None, method="archive", support="reported", id="B_pos"),
+            call("B", "G1", system="Y", tree="YFull", version="12.03-bam", method="markers", support="supported", id="B_bam"),
+        ]
+        base = Evidence(panel, calls)
+        by_id = {r["id"]: k for k, r in base.observations.items()}
+        proj = [
+            projection_header(panel, base),
+            tree("Y", tree="YFull", version="12.03", aliases={}),
+            dict(
+                kind="project", system="Y", tree="YFull", version="12.03",
+                origins=[
+                    dict(method="archive", support="reported", tree=None, version=None),
+                    dict(method="markers", support="supported", tree="YFull", version="12.03-bam"),
+                ],
+                observations={by_id["E_aadr"]: "G1", by_id["B_bam"]: "G1"},
+                crosswalk={by_id["D_pos"]: "G1", by_id["A_pos"]: "G", by_id["B_pos"]: "G1"},
+                crosswalk_source="poseidon_yfull_crosswalk.tsv",
+                crosswalk_sha256="c" * 64,
+            ),
+        ]
+        for labels_only in (False, True):
+            expected = oracle_pairs(panel, calls, system="Y", projection=proj, labels_only=labels_only)
+            res = sweep(panel, calls, system="Y", projection=proj, labels_only=labels_only)
+            actual = {
+                (r["a"], r["b"], r["system"]): (r["relation"], r["finding"])
+                for r in table(res, "matches")
+            }
+            self.assertEqual(actual, expected)
+            if not labels_only:
+                rows = {(r["a"], r["b"]): r for r in table(res, "matches")}
+                # Cross-nomenclature exact match between D (I1-G1) and E (G1)
+                self.assertEqual(rows["D", "E"]["relation"], "exact")
+                self.assertEqual(rows["D", "E"]["shared"], "G1")
+                self.assertEqual(rows["D", "E"]["branch_a"], "I1-G1")
+                self.assertEqual(rows["D", "E"]["branch_b"], "G1")
+                # Cross-nomenclature nested match between A (R1a1a~ -> G) and E (G1)
+                self.assertEqual(rows["A", "E"]["relation"], "nested")
+                self.assertEqual(rows["A", "E"]["shared"], "G")
+                self.assertEqual(rows["A", "E"]["branch_a"], "R1a1a~")
+                # B reconciled cleanly across archive + markers
+                self.assertEqual(rows["B", "E"]["relation"], "exact")
+                self.assertEqual(rows["B", "E"]["methods"], '["archive","markers"]')
+                self.assertEqual(table(res, "summary")[0]["review_people"], 0)
+                refs = [r for r in table(res, "references") if r["kind"] == "crosswalk"]
+                self.assertEqual(len(refs), 1)
+                self.assertEqual(refs[0]["source"], "poseidon_yfull_crosswalk.tsv")
+            else:
+                # Without projection (literal labels only), D (I1-G1) and E (G1) do NOT match
+                self.assertNotIn(("D", "E", "Y"), actual)
+
     def test_union_cross_panel_and_cli(self):
         ex = ROOT / "examples/lineages"
         union = Panel.read(ex / "union.jsonl")

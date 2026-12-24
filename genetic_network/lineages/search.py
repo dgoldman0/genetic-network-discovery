@@ -48,12 +48,17 @@ def observation_rows(evidence, people, systems):
 
 
 def references(evidence):
-    """Identify the reviewed trees and mappings without exporting out-of-scope people."""
+    """Identify the reviewed trees, crosswalks and mappings without exporting out-of-scope people."""
     for row in [*sorted(evidence.tree_rows.values(), key=encode), *evidence.mappings]:
         yield dict(kind=row["kind"], system=row.get("system"), tree=row.get("tree"),
                    version=row.get("version"), network=row.get("network"),
                    source_release=row.get("source_release"), source=row["source"],
                    source_sha256=row["source_sha256"], record_sha256=digest(row))
+    for row in sorted(evidence.crosswalk_rows.values(), key=encode):
+        yield dict(kind=row["kind"], system=row["system"], tree=row["tree"],
+                   version=row["version"], network=None, source_release=None,
+                   source=row["source"], source_sha256=row["source_sha256"],
+                   record_sha256=row["record_sha256"])
 
 
 def person_rows(panel, layer, times, audit, people):
@@ -70,16 +75,17 @@ def person_rows(panel, layer, times, audit, people):
 
 
 def comparison(evidence, left, right, labels_only):
-    x, y = evidence.observations[left], evidence.observations[right]
+    orig_x, orig_y = evidence.observations[left], evidence.observations[right]
+    x, y = orig_x, orig_y
     trees = evidence.trees
     if not labels_only and left in evidence.projected and right in evidence.projected:
         a, b = evidence.projected[left], evidence.projected[right]
         if (a["tree"], a["version"]) == (b["tree"], b["version"]):
             x, y, trees = a, b, evidence.projection_trees
     state, shared = compare(x, y, trees, labels_only)
-    return dict(a=x["person"], b=y["person"], system=x["system"], left=left, right=right,
-                branch_a=x["branch"], branch_b=y["branch"],
-                same_label=int(x["branch"] is not None and x["branch"] == y["branch"]),
+    return dict(a=orig_x["person"], b=orig_y["person"], system=orig_x["system"], left=left, right=right,
+                branch_a=orig_x["branch"], branch_b=orig_y["branch"],
+                same_label=int(orig_x["branch"] is not None and orig_x["branch"] == orig_y["branch"]),
                 state=state, shared=shared)
 
 
@@ -207,12 +213,31 @@ def report(panel, lineages, *, start=None, trio=None, system=None, backward=Fals
     }
     if projection is not None:
         summary["projection_sha256"] = projection_hash
-        projected = [dict(key=r["key"], system=r["system"], branch=r["branch"],
-                          tree=evidence.projected[r["key"]]["tree"],
-                          version=evidence.projected[r["key"]]["version"])
-                     for r in observations if r["key"] in evidence.projected]
-        tables["projection"] = (projected, "key system branch tree version".split())
-    if evidence.tree_rows or evidence.mappings:
+        if evidence.crosswalked:
+            projected = [
+                dict(
+                    key=r["key"], system=r["system"], branch=r["branch"],
+                    projected_branch=evidence.projected[r["key"]]["branch"],
+                    mapped_via="crosswalk" if r["key"] in evidence.crosswalked else "exact",
+                    tree=evidence.projected[r["key"]]["tree"],
+                    version=evidence.projected[r["key"]]["version"],
+                )
+                for r in observations if r["key"] in evidence.projected
+            ]
+            tables["projection"] = (
+                projected, "key system branch projected_branch mapped_via tree version".split()
+            )
+        else:
+            projected = [
+                dict(
+                    key=r["key"], system=r["system"], branch=r["branch"],
+                    tree=evidence.projected[r["key"]]["tree"],
+                    version=evidence.projected[r["key"]]["version"],
+                )
+                for r in observations if r["key"] in evidence.projected
+            ]
+            tables["projection"] = (projected, "key system branch tree version".split())
+    if evidence.tree_rows or evidence.mappings or evidence.crosswalk_rows:
         tables["references"] = (list(references(evidence)), None)
     if trio is not None:
         models, paths = assess(trio, systems, layer, times, findings)
