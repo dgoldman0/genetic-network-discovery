@@ -277,11 +277,40 @@ text. The original calls remain in `observations.tsv`. The optional
 projection digest. An unresolved difference between reported branches
 cannot challenge a pedigree as a supported conflict.
 
+## Sweep all pairs across a panel or union
+
+Use `--sweep` instead of `--start` or `--trio` to enumerate all compatible
+pairs across a panel or union in one pass via an inverted branch index,
+enforcing the same replicate-review rules, identity holds, `--hide` masks,
+union mappings and optional `--projection` trees as direct searches.
+
+```sh
+d=examples/lineages
+python3 -B -m genetic_network.lineages "$d/union.jsonl" "$d/union-calls.jsonl" \
+    --source east "$d/east.jsonl" "$d/east-calls.jsonl" \
+    --source west "$d/west.jsonl" "$d/west-calls.jsonl" \
+    --sweep --cross-panel --out work/lineage-sweep
+```
+
+* `--cross-panel` (union panels only) retains pairs whose network memberships
+  are disjoint.
+* `--max-gap YEARS` retains pairs whose calendar birth ranges are both known
+  and separated by at most `YEARS` (`0` allows overlapping ranges).
+* `--exact-only` restricts matches to exact branch or literal-label matches
+  (`same_branch` or `same_label`), omitting nested ancestor–descendant pairs.
+
+The sweep writes `summary.tsv`, `matches.tsv` (one deduplicated row per
+matched pair and system with `relation`, `state`, `finding`, `shared`,
+contributing `methods`, `gap_years`, network memberships, and existing
+measured-link/relationship context), `dual.tsv` (pairs matching in both `Y`
+and `mt`), `counts.tsv` (match counts by branch), and `network_counts.tsv`
+for union panels.
+
 ## Python interface
 
 ```python
 from pathlib import Path
-from genetic_network.lineages import read, report
+from genetic_network.lineages import read, report, sweep
 from genetic_network.model import Panel
 
 d = Path("examples/lineages")
@@ -293,14 +322,18 @@ models, fields = tables["models"]
 print([r["model"] for r in models if r["status"] == "open"])
 ```
 
-For direct search pass `start="T"` in place of `trio`. Optional arguments
-are `system`, `backward`, `labels_only`, `records`, `dates`, `hide`, `state`
-and `sources`. Use parsed rows for records and dates, pairs for masks, a
-path for the register and a dictionary mapping each network name to
-`(source_panel, source_lineage_rows)` for a union. Each table contains
+For direct search pass `start="T"` in place of `trio`. For an all-pairs
+panel or union sweep, call `sweep(panel, calls, ...)` with optional
+`system`, `labels_only`, `records`, `dates`, `hide`, `state`, `sources`,
+`projection`, `max_gap`, `exact_only` and `cross_panel`. Optional arguments
+for `report` are `system`, `backward`, `labels_only`, `records`, `dates`,
+`hide`, `state` and `sources`. Use parsed rows for records and dates, pairs
+for masks, a path for the register and a dictionary mapping each network name
+to `(source_panel, source_lineage_rows)` for a union. Each table contains
 rows and a column order. A null order uses the first row's keys.
 The Python call writes no files. Use `genetic_network.workflow.export`
 with the tables and a new directory path to write the same report as
 the command line.
 
-For a reviewed reference comparison, pass `projection=read(path)` to `report`.
+For a reviewed reference comparison, pass `projection=read(path)` to `report`
+or `sweep`.
