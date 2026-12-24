@@ -75,6 +75,12 @@ def reliable(row):
     return row["support"] == "supported" and not row["flags"]
 
 
+def blank_archive(row):
+    """An unflagged archive record carrying no branch (e.g. an archive placeholder)."""
+    return (row["method"] == "archive" and row["branch"] is None
+            and row["support"] == "uncertain" and not row["flags"])
+
+
 def compare(left, right, trees, labels_only=False):
     """Compare two observations in the same system, oriented from left to right."""
     require(left["system"] == right["system"], "Different lineage systems")

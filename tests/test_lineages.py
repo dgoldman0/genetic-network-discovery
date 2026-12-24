@@ -112,6 +112,37 @@ class LineageSearchTest(unittest.TestCase):
         self.assertEqual(data, self.search(*reversed(rows)))
         self.assertEqual(table(self.search(*rows, start="A"), "groups"), [])
 
+    def test_blank_archive_coexists_with_supplemental_call(self):
+        blank = call("A", None, system="mt", tree=None, version=None, method="archive",
+                     support="uncertain", id="A_arch")
+        recovered = call("A", "G1", system="mt", method="markers", support="supported",
+                         id="A_supp", source_sha256="b"*64)
+        peer = call("D", "G1", system="mt", method="archive", support="reported")
+        data = self.search(tree("mt"), peer, blank, recovered, system="mt")
+        # Pairwise comparison uses recovered call cleanly without review; both observations remain visible
+        self.assertEqual(len(table(data, "comparisons")), 1)
+        self.assertEqual(by_target(data)["A"]["state"], "same_branch")
+        self.assertEqual(by_target(data)["A"]["finding"], "compatible")
+        self.assertEqual([decode(g["members"]) for g in table(data, "groups")], [["A"]])
+        self.assertEqual(len(table(data, "observations")), 3)
+        self.assertEqual(len(table(data, "replicates")), 1)
+        self.assertEqual(table(data, "replicates")[0]["state"], "unresolved")
+        # Searching starting from A also works cleanly
+        from_a = self.search(tree("mt"), peer, blank, recovered, start="A", system="mt")
+        self.assertEqual(by_target(from_a)["D"]["finding"], "compatible")
+        # Flagged blank archive or uncertain marker replicate still forces review
+        flagged_blank = dict(blank, flags=["PROVISIONAL_PASS"])
+        data_flagged = self.search(tree("mt"), peer, flagged_blank, recovered, system="mt")
+        self.assertEqual({r["finding"] for r in table(data_flagged, "comparisons")}, {"review"})
+        uncertain_marker = dict(blank, method="markers", id="A_fail", source_sha256="c"*64)
+        data_um = self.search(tree("mt"), peer, uncertain_marker, recovered, system="mt")
+        self.assertEqual({r["finding"] for r in table(data_um, "comparisons")}, {"review"})
+        # Conflicting second supplemental call alongside blank archive still forces review
+        conflict = call("A", "K", system="mt", method="markers", support="supported",
+                        id="A_supp2", source_sha256="d"*64)
+        data_conf = self.search(tree("mt"), peer, blank, recovered, conflict, system="mt")
+        self.assertEqual({r["finding"] for r in table(data_conf, "comparisons")}, {"review"})
+
     def test_bad_inputs(self):
         for bad in (tree(parents={"r":None, "x":"y", "y":"x"}), tree(parents={"r":"absent"}),
                     tree(parents={"x":None, "y":None}), tree(aliases={"G":"K"}),

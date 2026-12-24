@@ -80,6 +80,13 @@ An entirely compatible set gives `compatible`, or `label_only` if any
 match rests on spelling alone. A uniform negative or uncertain state
 remains visible. Mixed results, inconsistent or unresolved replicates,
 and a Y record for someone recorded as female call for `review`.
+When an unflagged blank archive placeholder (`method` `archive`, null
+`branch`, `support` `uncertain`, empty `flags`) coexists with a
+supplemental call for the same person and system, both records remain
+in `observations.tsv` and their pair remains visible in `replicates.tsv`,
+while pairwise comparisons evaluate the supplemental call rather than
+flagging a replicate disagreement. Any archive flag, uncertain marker
+replicate, or conflicting non-null branch still enters `review`.
 Only compatible and label-only findings enter the groups. A conflict
 in one system leaves the other system available for a separate search.
 
@@ -245,16 +252,21 @@ reconciled observations indexed by key. Each reference needs two more rows.
 
 * Supply a [tree record](#prepare-lineage-evidence) with an empty `aliases`
   object. Use a distinct name or version for the comparison reference.
-* Supply a `project` record with `kind`, `system`, `tree`, `version` and
-  `observations`. This last field maps each reviewed observation key
-  to its exact original branch name. The name must be a node in the supplied
-  tree. A key belongs in at most one mapping.
+* Supply a `project` record with `kind`, `system`, `tree`, `version`,
+  `observations` and an optional `origins` list. `observations` maps each
+  reviewed observation key to its exact original branch name, which must
+  be a node in the supplied tree. A key belongs in at most one mapping.
 
-Only unflagged, reported archive observations are eligible. A projection
-cannot replace a supplied source tree or combine different original tree
-versions under one reference. Calls with an unspecified original tree
-can be compared together if the study reviews their nomenclature. Leave
-uncertain names out. No spelling normalization or prefix rule applies.
+When `origins` is omitted, only unflagged `reported` `archive`
+observations from a single original `(tree, version)` are eligible.
+To combine reviewed supplemental `markers` calls or multiple source
+nomenclatures onto one common comparison tree, include an explicit
+`origins` list of distinct `{method, support, tree, version}` objects
+(allowing `method` in `archive` or `markers` and `support` in `reported`
+or `supported`). Every mapped observation must be unflagged and match a
+declared origin, and every declared origin must be used. A projection
+cannot replace a supplied source tree or include `uncertain` calls.
+No spelling normalization or prefix rule applies.
 
 Discovery uses the reference when both observations have a mapping to
 that same tree. Other comparisons retain the original rules. With

@@ -84,3 +84,73 @@ class ProjectionTests(unittest.TestCase):
             self.assertFalse((root/"old/projection.tsv").exists())
             self.assertIn("synthetic", (root/"new/projection.tsv").read_text())
             self.assertEqual((root/"old/observations.tsv").read_bytes(), (root/"new/observations.tsv").read_bytes())
+
+    def test_declared_multi_origin_and_marker_projection(self):
+        calls = [
+            header(self.panel),
+            call("D", "G", system="mt", tree=None, version=None, method="archive", support="reported"),
+            call("E", "G1", system="mt", tree="PhyloTree", version="17.3", method="markers",
+                 support="supported", id="Emt_bam"),
+            call("A", "K", system="mt", tree="PhyloTree", version="17.3", method="markers",
+                 support="supported", id="Amt_bam"),
+            call("B", "G1", system="mt", tree="PhyloTree", version="17.3", method="markers",
+                 support="reported", id="Bmt_bam"),
+        ]
+        base = Evidence(self.panel, calls)
+        origins = [
+            dict(method="archive", support="reported", tree=None, version=None),
+            dict(method="markers", support="supported", tree="PhyloTree", version="17.3"),
+            dict(method="markers", support="reported", tree="PhyloTree", version="17.3"),
+        ]
+        proj = [
+            projection_header(self.panel, base),
+            tree("mt", tree="PhyloTree RSRS", version="17.2", aliases={}),
+            dict(kind="project", system="mt", tree="PhyloTree RSRS", version="17.2",
+                 origins=origins,
+                 observations={k: r["branch"] for k, r in base.observations.items()}),
+        ]
+        # Archive reported D (G) vs marker supported E (G1) and A (K)
+        res_d = report(self.panel, calls, start="D", system="mt", projection=proj)
+        hits_d = by_target(res_d)
+        self.assertEqual(hits_d["E"]["state"], "ancestor")
+        self.assertEqual(hits_d["E"]["finding"], "compatible")
+        self.assertEqual(hits_d["B"]["state"], "ancestor")
+        self.assertEqual(hits_d["A"]["state"], "ancestor")
+        # Supported E (G1) vs supported A (K) calls conflict; vs reported D (G) is descendant;
+        # vs reported B (G1) is same_branch.
+        res_e = report(self.panel, calls, start="E", system="mt", projection=proj)
+        hits_e = by_target(res_e)
+        self.assertEqual(hits_e["A"]["state"], "conflict")
+        self.assertEqual(hits_e["A"]["finding"], "conflict")
+        self.assertEqual(hits_e["A"]["shared"], "G")
+        self.assertEqual(hits_e["D"]["state"], "descendant")
+        self.assertEqual(hits_e["B"]["state"], "same_branch")
+        # Supported A (K) vs reported B (G1) stays conservatively unresolved (not conflict)
+        res_a = report(self.panel, calls, start="A", system="mt", projection=proj)
+        self.assertEqual(by_target(res_a)["B"]["state"], "unresolved")
+        # Original observations retain real method/tree/version
+        obs = {r["person"]: r for r in table(res_d, "observations")}
+        self.assertEqual((obs["E"]["method"], obs["E"]["tree"], obs["E"]["version"]),
+                         ("markers", "PhyloTree", "17.3"))
+        self.assertEqual((obs["D"]["method"], obs["D"]["tree"], obs["D"]["version"]),
+                         ("archive", None, None))
+        # Reject undeclared, unused, duplicate, uncertain, flagged, or target-colliding origins
+        for mutate in (
+            lambda p: p[2]["origins"].pop(),
+            lambda p: p[2]["origins"].append(dict(method="archive", support="reported", tree="other", version="1")),
+            lambda p: p[2]["origins"].append(dict(p[2]["origins"][0])),
+            lambda p: p[2]["origins"].__setitem__(0, dict(method="archive", support="uncertain", tree=None, version=None)),
+            lambda p: p[2].update(origins=[]),
+            lambda p: p[2]["origins"].__setitem__(1, dict(method="markers", support="supported", tree="PhyloTree RSRS", version="17.2")),
+        ):
+            bad = deepcopy(proj)
+            mutate(bad)
+            with self.assertRaises(ValueError):
+                report(self.panel, calls, start="D", system="mt", projection=bad)
+        # Flagged observation stays rejected even when origin is declared
+        flagged_calls = deepcopy(calls)
+        flagged_calls[2]["flags"] = ["low_quality"]
+        flagged_proj = deepcopy(proj)
+        flagged_proj[0] = projection_header(self.panel, Evidence(self.panel, flagged_calls))
+        with self.assertRaises(ValueError):
+            report(self.panel, flagged_calls, start="D", system="mt", projection=flagged_proj)

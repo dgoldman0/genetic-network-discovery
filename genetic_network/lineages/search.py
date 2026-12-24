@@ -6,7 +6,7 @@ from ..chronology import calendar
 from ..model import encode, require
 from ..pedigrees.search import Layer
 from ..reconsider import pair
-from .evidence import Evidence, POSITIVE, SYSTEMS, check_pair, compare, digest
+from .evidence import Evidence, POSITIVE, SYSTEMS, blank_archive, check_pair, compare, digest
 from .inheritance import assess
 from .projection import project
 
@@ -97,6 +97,12 @@ def conclusion(rows, review):
     return "review"
 
 
+def _effective(evidence, keys):
+    """Keep resolved calls active when they coexist with an unflagged blank archive placeholder."""
+    active = [k for k in keys if not blank_archive(evidence.observations[k])]
+    return tuple(active) if active else keys
+
+
 def comparisons(evidence, people, pairs, systems, labels_only, layer):
     review, replicates = set(), []
     for person, system in product(people, systems):
@@ -105,15 +111,17 @@ def comparisons(evidence, people, pairs, systems, labels_only, layer):
             review.add((person, system))
         for left, right in combinations(keys, 2):
             result = comparison(evidence, left, right, labels_only)
-            if result["state"] not in POSITIVE:
+            benign_blank = (blank_archive(evidence.observations[left])
+                            != blank_archive(evidence.observations[right]))
+            if result["state"] not in POSITIVE and not benign_blank:
                 review.add((person, system))
             replicates.append(result)
 
     results, findings = [], {}
     for a, b in pairs:
         for system in systems:
-            left = evidence.calls.get((a, system), ())
-            right = evidence.calls.get((b, system), ())
+            left = _effective(evidence, evidence.calls.get((a, system), ()))
+            right = _effective(evidence, evidence.calls.get((b, system), ()))
             rows = [comparison(evidence, x, y, labels_only) for x, y in product(left, right)]
             finding = conclusion(rows, (a, system) in review or (b, system) in review)
             findings[a, b, system] = finding
