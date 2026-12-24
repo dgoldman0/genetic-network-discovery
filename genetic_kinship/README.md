@@ -359,6 +359,15 @@ refitting partner observations. All outputs stay review-only; nominal 90%
 cutpoint intervals showed 75.9–89.9% empirical coverage under linkage in the
 [v0 phase review specification](https://github.com/dgoldman0/genetic-network-discovery/blob/main/genetic_kinship/PHASE_REVIEW_PLAN.md).
 
+Window width should match the phasing quality of the focal carrier. Modern
+high-coverage phased references (such as 1000 Genomes) usually maintain a
+single phase orientation across `5–10 cM`, matching the single-switch
+assumption of `sumprod`. Ancient GLIMPSE2-imputed genomes carry substantially
+higher natural switch rates (often several switches per `10 cM`), where a
+single-switch model can absorb extra switches into a spurious boundary; when
+`multi_switch_mimic` is flagged, rely on the unconstrained `fhmm` per-bin
+tracks or review narrower intervals (such as `2–5 cM`).
+
 ### Tests
 
 The independent gene-drop simulators are `model.simulate` for trios and

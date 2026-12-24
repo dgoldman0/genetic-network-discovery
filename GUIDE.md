@@ -242,6 +242,17 @@ assignments directly on ordered single-allele observations.
   and a [paired five-relative test](applications/complex_kinship/fifth_relative/README.md)
   illustrate how to [report competing histories](genetic_kinship/README.md#read-an-uncertain-comparison)
   when rankings shift across marker selections or chromosome omissions.
+* **Experimental local phase review (Python API only):** The pure-NumPy
+  `genetic_kinship.phase_review` subpackage ([local phase review](genetic_kinship/README.md#local-phase-review-experimental),
+  [v0 specification](genetic_kinship/PHASE_REVIEW_PLAN.md)) compares
+  genuine sharing boundaries against phase switches on a supplied window
+  without a C++ compiler or Discovery. Modern high-coverage phased
+  carriers typically span `5–10 cM` with at most one switch, fitting the
+  single-switch `sumprod` model directly; ancient GLIMPSE2-imputed
+  genomes often carry multiple natural switch errors per `10 cM`, so
+  single-switch `sumprod` can absorb extra switches into a false
+  boundary. When `multi_switch_mimic` fires, inspect the unconstrained
+  `fhmm` per-bin tracks or review narrower windows (such as `2–5 cM`).
 
 ---
 

@@ -171,6 +171,11 @@ of a nearby phase switch remains unresolved.
   switches with fewer than 0.5 expected boundaries and high sharing, or
   more than 1.5 expected boundaries, as experimental heuristics. They have
   no independent calibration and cannot determine the event by themselves.
+  In practice, modern high-coverage phased carriers fit `5–10 cM` windows
+  well under single-switch `sumprod`, whereas ancient GLIMPSE2-imputed
+  genomes frequently carry multiple natural switch errors per `10 cM`
+  (triggering `multi_switch_mimic`), in which case analysts should inspect
+  the unconstrained `fhmm` per-bin tracks or use narrower windows (`2–5 cM`).
 - **Focal copy.** Both models report per-bin support for sharing
   (`bin_common`), for a distinguishable shared copy (`bin_orientable`),
   and for focal column zero conditional on distinguishable sharing
