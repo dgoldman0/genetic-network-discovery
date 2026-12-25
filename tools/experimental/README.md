@@ -232,7 +232,9 @@ runs a four-part diagnostic audit on every passing hit:
    reporting best- and worst-carrier all-SNP and transversion ratios.
 3. Non-overlapping genetic-bin continuity (`--bin-cm`, default `2 cM`) and
    continuous two-state IBD1 forward-backward HMM spans across every defining
-   carrier (`--flank-cm`, default `15 cM`).
+   carrier (`--flank-cm`, default `15 cM`). By default the per-carrier HMM runs
+   only on hits passing the `--max-worst-oh` gate (`0.65`) and `--min-locus-cm`
+   floor; pass `--hmm-all-hits` to evaluate the HMM on high-OH hits as well.
 4. Whole-collection rank-specificity benchmarking across all non-member
    profiles in `--bundle` (`specificity.tsv`), separating lineage-specific
    tracts from widespread ancient background haplotype blocks.
@@ -266,6 +268,36 @@ python3 -B tools/experimental/scan_consensus.py \
   --locus L1:chr14:38.82-46.38cm:CARRIER_A,CARRIER_B,CARRIER_C \
   --out work/consensus_scan_h5
 ```
+
+### When consensus-template scanning has better vs. worse odds
+
+Consensus-template scanning occupies a narrow regime between whole-genome
+kinship screens (`>= 12 cM`) and short-tract population background (`< 4 cM`).
+Because it tests forced single-copy alleles rather than unphased pairwise
+mismatch, its yield depends sharply on seed phasing quality, demographic
+geometry, and reference calibration:
+
+| Factor | Better odds | Worse odds |
+|---|---|---|
+| **Diploid seed coverage & breadth** | High-coverage un-imputed diploid nuclear families (parents and children, or multi-sibling trios) whose Mendelian transmissions phase distinct paternal and maternal copies across all 22 autosomes | A handful of isolated imputed windows, low-coverage imputations anchored to mismatched modern reference panels, or sparse pairs with limited forced-site density |
+| **Generational span & demography** | Sharp founder migrations, colonizing bottlenecks, or endogamous horizons separated by roughly `5–20` generations (`~150–600` years), where surviving shared tracts sit in the `6–16 cM` band | Wide chronological gaps (`>= 30–40` generations / a millennium or more) bridging into large, outbred source populations, where surviving segments fragment below `4–6 cM` into common regional haplotype blocks |
+| **Target horizon sampling** | Densely sampled source or descendant horizons (hundreds of profiles in the relevant era and corridor) evaluated alongside distant negative-control panels in the same bundle | Sparsely sampled eras where a few burials represent an entire region or multi-century window |
+| **Reference allele frequencies** | Ancestry-matched regional/temporal allele frequencies (`--af-col` or `--af-ids`) so shared continental ancestry does not inflate two-half `z`-scores | Global multi-continental allele frequencies pooled over divergent populations, which flood discovery with unrelated same-continent profiles and slow down hit auditing |
+| **Target relatedness regime** | Localized distant-kin or founder-lineage segments (typically `~4th–15th` degree or multi-lineage bottleneck sharing), where same-chromosome flanking OH remains near unrelated background | First-degree relatives of a defining carrier, who share `IBD1` across entire chromosomes — depressing flanking `out_oh_pct` and pulling `in_oh / out_oh` toward `1.0` even when discovery `z`-scores are strongly elevated |
+
+In practice, prioritize leads that clear three post-scan checks:
+
+- **Euchromatic hotspot filtering:** Exclude pericentromeric or
+  low-recombination windows (wide physical Mb per cM) and loci attracting
+  continuous hits across many unrelated profiles in `specificity.tsv`.
+- **Structural coherence:** Favor targets accumulating hits across multiple
+  chromosomes, tracking exclusively one parent's transmitted copies across
+  chromosomes, or overlapping across intermediate and source horizons on the
+  same parental copy.
+- **Targeted diploid confirmation:** Follow up candidate tracts with
+  high-coverage BAM calling or `GLIMPSE2` + `ancIBD`; consensus-template hits
+  in bottlenecked horizons remain pseudo-haploid leads reflecting shared
+  founder lineages rather than confirmed close pedigrees.
 
 ## `format_network.py` — Curated `schema: 1` serializer & `ancIBD` screen formatter
 

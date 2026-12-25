@@ -9,9 +9,9 @@ For a single worked example following the same three people across all three
 packages, start with the [research workflow](RESEARCH_WORKFLOW.md). To load a
 larger multi-study collection instead of the bundled Erfurt and Tàrrega panel,
 use a release from the [public network collection](https://github.com/dgoldman0/genetic-networks).
-Standalone archive-conversion, cohort-selection, pre-screening, and
-serialization helpers live outside the packaged wheels in
-[`tools/experimental/README.md`](tools/experimental/README.md).
+Standalone archive-conversion, cohort-selection, pre-screening,
+consensus-template scanning, and serialization helpers live outside the
+packaged wheels in [`tools/experimental/README.md`](tools/experimental/README.md).
 
 ## Install the toolkit
 
