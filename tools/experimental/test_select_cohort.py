@@ -800,6 +800,150 @@ class SelectCohortTests(unittest.TestCase):
             self.assertFalse((out_bq / "panel.jsonl").exists())
             self.assertEqual({r["genetic_id"] for r in sc._read_tsv(out_bq / "panel.tsv")[1]}, {"F2", "P2", "S1", "S2", "H1"})
 
+    def test_same_as_different_from_partition_matching_and_map_id_resolution(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Multi-map canonical-registry-v1 panel testing:
+            #   - comma-containing scalar site strings ("Erfurt, Germany" vs "Tarrega, Spain")
+            #   - auto-resolved map_id from header["maps"] + root_in (even for unlinked people!)
+            #   - same_as + different_from combined (same country, different site)
+            #   - multi-column tuple cols: ["country", "period"]
+            #   - multi-token column col: "panels" and col: "map_ids"
+            #   - allow_missing=False (default) vs allow_missing=True on different_from
+            #   - fail-closed on typo/empty seed values and forward role references
+            panel_recs = [
+                dict(
+                    kind="panel", schema=1, name="PartitionTest", build="GRCh37", min_cm="4",
+                    protocol="canonical-registry-v1",
+                    maps={"med_a": "grch37_1240k_std", "med_b": "grch37_1240k_std", "pac": "grch37_pacific_offset", "jewish": "grch37_jewish_imputed"},
+                ),
+                dict(kind="person", id="A1", date="500 CE", mean_ce=500, assay="1240k", review="ok", root=True, reserved=False,
+                     site="Erfurt, Germany", country="Germany", period="Medieval", source_networks=["med_a"], root_in=["med_a"]),
+                dict(kind="person", id="A2", date="500 CE", mean_ce=500, assay="1240k", review="ok", root=True, reserved=False,
+                     site="Erfurt, Germany", country="Germany", period="Medieval", source_networks=["med_b"], root_in=["med_b"]),
+                dict(kind="person", id="A3", date="500 CE", mean_ce=500, assay="1240k", review="ok", root=True, reserved=False,
+                     site="Mainz, Germany", country="Germany", period="Medieval", source_networks=["med_a"], root_in=["med_a"]),
+                dict(kind="person", id="A4", date="500 CE", mean_ce=500, assay="1240k", review="ok", root=True, reserved=False,
+                     site="Mainz, Germany", country="Germany", period="Roman", source_networks=["med_a"], root_in=["med_a"]),
+                dict(kind="person", id="B1", date="500 CE", mean_ce=500, assay="1240k", review="ok", root=True, reserved=False,
+                     site="Tarrega, Spain", country="Spain", period="Medieval", source_networks=["jewish", "med_b"], root_in=["med_b"]),
+                dict(kind="person", id="P1", date="500 CE", mean_ce=500, assay="1240k", review="ok", root=True, reserved=False,
+                     site="Guam", country="Guam", period="Medieval", source_networks=["pac"], root_in=["pac"]),
+                dict(kind="person", id="U1", date="500 CE", mean_ce=500, assay="1240k", review="ok", root=True, reserved=False,
+                     site="", country="Germany", period="Medieval", source_networks=["med_a"], root_in=["med_a"]),
+            ]
+            panel_p = root / "panel.jsonl"
+            panel_p.write_text("".join(json.dumps(r) + "\n" for r in panel_recs), encoding="utf-8")
+
+            # 1. same_as on scalar site (preserving commas) + same_as on auto-resolved map_id
+            spec_site = root / "same_site.json"
+            spec_site.write_text(json.dumps({
+                "cohort_schema": 1, "name": "Same site closure",
+                "roles": [
+                    {"role": "focal", "where": {"ids": ["A1"]}},
+                    {"role": "site_mates", "same_as": {"seeds": "role:focal", "col": "site"}},
+                ],
+            }), encoding="utf-8")
+            out_site = root / "out_site"
+            self.assertEqual(sc.main(["graph", "--panel", str(panel_p), "--spec", str(spec_site), "--out", str(out_site)]), 0)
+            self.assertEqual(set(Panel.read(out_site / "panel.jsonl").people), {"A1", "A2"})
+
+            # 2. same_as on map_id pulls in all grch37_1240k_std profiles (incl. B1 via root_in=["med_b"]), excludes Guam (pac)
+            spec_map = root / "same_map.json"
+            spec_map.write_text(json.dumps({
+                "cohort_schema": 1, "name": "Same map_id",
+                "roles": [
+                    {"role": "focal", "where": {"ids": ["A1"]}},
+                    {"role": "same_map", "same_as": {"seeds": "role:focal", "col": "map_id"}},
+                ],
+            }), encoding="utf-8")
+            out_map = root / "out_map"
+            self.assertEqual(sc.main(["graph", "--panel", str(panel_p), "--spec", str(spec_map), "--out", str(out_map)]), 0)
+            self.assertEqual(set(Panel.read(out_map / "panel.jsonl").people), {"A1", "A2", "A3", "A4", "B1", "U1"})
+
+            # 3. Same country, strictly different site (default allow_missing=False excludes U1 with blank site)
+            spec_cs = root / "same_country_diff_site.json"
+            spec_cs.write_text(json.dumps({
+                "cohort_schema": 1, "name": "Same country different site",
+                "roles": [
+                    {"role": "focal", "where": {"ids": ["A1"]}},
+                    {
+                        "role": "cross_site",
+                        "same_as": {"seeds": "role:focal", "col": "country"},
+                        "different_from": {"seeds": "role:focal", "col": "site"},
+                    },
+                ],
+            }), encoding="utf-8")
+            out_cs = root / "out_cs"
+            self.assertEqual(sc.main(["graph", "--panel", str(panel_p), "--spec", str(spec_cs), "--out", str(out_cs)]), 0)
+            self.assertEqual(set(Panel.read(out_cs / "panel.jsonl").people), {"A1", "A3", "A4"})
+
+            # With allow_missing=True on different_from, U1 (blank site, Germany) is included too
+            spec_cs_m = root / "same_country_diff_site_missing.json"
+            spec_cs_m.write_text(json.dumps({
+                "cohort_schema": 1, "name": "Same country different site allow_missing",
+                "roles": [
+                    {"role": "focal", "where": {"ids": ["A1"]}},
+                    {
+                        "role": "cross_site",
+                        "same_as": {"seeds": "role:focal", "col": "country"},
+                        "different_from": {"seeds": "role:focal", "col": "site", "allow_missing": True},
+                    },
+                ],
+            }), encoding="utf-8")
+            out_cs_m = root / "out_cs_m"
+            self.assertEqual(sc.main(["graph", "--panel", str(panel_p), "--spec", str(spec_cs_m), "--out", str(out_cs_m)]), 0)
+            self.assertEqual(set(Panel.read(out_cs_m / "panel.jsonl").people), {"A1", "A3", "A4", "U1"})
+
+            # 4. Multi-column tuple cols: ["country", "period"] excludes A4 (Germany, Roman)
+            spec_tup = root / "same_tuple.json"
+            spec_tup.write_text(json.dumps({
+                "cohort_schema": 1, "name": "Same country+period",
+                "roles": [
+                    {"role": "focal", "where": {"ids": ["A1"]}},
+                    {"role": "peers", "same_as": {"seeds": "role:focal", "cols": ["country", "period"]}},
+                ],
+            }), encoding="utf-8")
+            out_tup = root / "out_tup"
+            self.assertEqual(sc.main(["graph", "--panel", str(panel_p), "--spec", str(spec_tup), "--out", str(out_tup)]), 0)
+            self.assertEqual(set(Panel.read(out_tup / "panel.jsonl").people), {"A1", "A2", "A3", "U1"})
+
+            # 5. Multi-token column col: "panels" matches any shared panel (B1 has jewish + med_b -> matches A2 on med_b)
+            spec_pan = root / "same_panels.json"
+            spec_pan.write_text(json.dumps({
+                "cohort_schema": 1, "name": "Shared panel token",
+                "roles": [
+                    {"role": "focal", "where": {"ids": ["B1"]}},
+                    {"role": "mates", "same_as": {"seeds": "role:focal", "col": "panels"}},
+                ],
+            }), encoding="utf-8")
+            out_pan = root / "out_pan"
+            self.assertEqual(sc.main(["graph", "--panel", str(panel_p), "--spec", str(spec_pan), "--out", str(out_pan)]), 0)
+            self.assertEqual(set(Panel.read(out_pan / "panel.jsonl").people), {"B1", "A2"})
+
+            # 6. Fail-closed on typo'd column (zero seeds have value) and forward role reference
+            spec_bad_col = root / "bad_col.json"
+            spec_bad_col.write_text(json.dumps({
+                "cohort_schema": 1, "name": "Bad col",
+                "roles": [
+                    {"role": "focal", "where": {"ids": ["A1"]}},
+                    {"role": "x", "same_as": {"seeds": "role:focal", "col": "SiteTypo"}},
+                ],
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "zero seeds have a non-missing value"):
+                sc.main(["graph", "--panel", str(panel_p), "--spec", str(spec_bad_col), "--out", str(root / "out_bad_col")])
+
+            spec_fwd = root / "bad_fwd.json"
+            spec_fwd.write_text(json.dumps({
+                "cohort_schema": 1, "name": "Forward ref",
+                "roles": [
+                    {"role": "a", "same_as": {"seeds": "role:b", "col": "site"}},
+                    {"role": "b", "where": {"ids": ["A1"]}},
+                ],
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "unknown or later role"):
+                sc.main(["graph", "--panel", str(panel_p), "--spec", str(spec_fwd), "--out", str(root / "out_fwd")])
+
 
 if __name__ == "__main__":
     unittest.main()

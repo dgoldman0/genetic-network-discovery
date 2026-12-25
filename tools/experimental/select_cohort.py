@@ -18,9 +18,12 @@ Supported selection primitives (composable across ordered roles such as `focal`,
     for filtering and 1-per-family quotient caps.
   - Ancestry-space neighborhoods (`neighbors`) over a `prescreen_global.py`
     `embedding.npz` (`mean`, `per_seed`, `centroid`, or `min` distance modes,
-    optional `min_ratio` / `mutual_min_ratio` and held-pair exclusion) and
+    optional `min_ratio` / `mutual_min_ratio` and held-pair exclusion),
     graph-space neighborhoods (`graph_neighbors`: full connected-component
-    closure or bounded k-hop expansion over `links` or `family` edges).
+    closure or bounded k-hop expansion over `links` or `family` edges), and
+    dynamic metadata-partition matching (`same_as` / `different_from` on
+    scalar columns, multi-column tuples, or multi-token columns such as
+    `site`, `country`, `map_id`, `panels`, or `family_component_id`).
   - Cohort complements (`--complement` / top-level `complement: true`, plus
     `exclude.cohorts` and `exclude.specs` to subtract saved cohorts or specs).
   - Deterministic group caps (`cap`: e.g., max profiles per site or family
@@ -58,7 +61,7 @@ import sys
 MISSING_TOKENS = frozenset({"", "na", "n/a", "..", "none", "null", "-"})
 
 TOP_KEYS = frozenset({"cohort_schema", "name", "description", "roles", "exclude", "graph", "complement"})
-ROLE_KEYS = frozenset({"role", "where", "neighbors", "graph_neighbors", "cap", "limit", "order_by", "descending", "seed"})
+ROLE_KEYS = frozenset({"role", "where", "same_as", "different_from", "neighbors", "graph_neighbors", "cap", "limit", "order_by", "descending", "seed"})
 WHERE_KEYS = frozenset({
     "ids", "ids_file", "panels_any", "panels_all", "panels_none",
     "columns_in", "columns_not_in", "ranges", "allow_missing_ranges",
@@ -70,6 +73,9 @@ NEIGHBOR_KEYS = frozenset({
     "exclude_held", "exclude_pairs_file",
 })
 GRAPH_NEIGHBOR_KEYS = frozenset({"seeds", "edges", "hops", "exclude_held"})
+PARTITION_SAME_KEYS = frozenset({"seeds", "col", "cols"})
+PARTITION_DIFF_KEYS = frozenset({"seeds", "col", "cols", "allow_missing"})
+MULTI_TOKEN_COLS = frozenset({"panels", "source_networks", "map_ids"})
 CAP_KEYS = frozenset({"group_col", "max_per_group", "order_by", "descending", "seed", "uncapped_if_missing"})
 EXCLUDE_KEYS = frozenset({"ids", "ids_file", "cohorts", "specs", "where", "reserved"})
 GRAPH_KEYS = frozenset({"name", "min_cm", "include_participants", "include_all_participants", "include_proposals", "keep_cross_map_tags"})
@@ -290,6 +296,55 @@ def _where_graph_requirement(where: dict | None, context: str) -> str | None:
     return None
 
 
+def _normalize_partition_rules(raw: object) -> list[dict]:
+    if raw is None:
+        return []
+    if isinstance(raw, dict):
+        return [raw]
+    if isinstance(raw, list):
+        return raw
+    return []
+
+
+def _partition_rule_cols(rule: dict) -> list[str]:
+    if "col" in rule and rule["col"] is not None:
+        return [str(rule["col"]).strip()]
+    return [str(c).strip() for c in (rule.get("cols") or ())]
+
+
+def _validate_partition_rules(
+    raw: object,
+    ctx: str,
+    idx: int,
+    seen_roles: set[str],
+    *,
+    allow_missing_opt: bool,
+) -> None:
+    if isinstance(raw, dict):
+        items = [raw]
+    elif isinstance(raw, list) and raw:
+        items = raw
+    else:
+        raise ValueError(f"{ctx} must be a JSON object or non-empty list of objects")
+    allowed = PARTITION_DIFF_KEYS if allow_missing_opt else PARTITION_SAME_KEYS
+    for j, item in enumerate(items):
+        ictx = ctx if isinstance(raw, dict) else f"{ctx}[{j}]"
+        _check_keys(item, allowed, ictx)
+        _validate_seeds(item.get("seeds"), ictx, idx, seen_roles)
+        has_col = "col" in item and item["col"] is not None
+        has_cols = "cols" in item and item["cols"] is not None
+        if has_col == has_cols:
+            raise ValueError(f"{ictx} must specify exactly one of 'col' or 'cols'")
+        if has_col:
+            _req_label(item["col"], f"{ictx}.col")
+        else:
+            cols = item["cols"]
+            if not isinstance(cols, list) or not cols or not all(isinstance(c, str) and c.strip() for c in cols):
+                raise ValueError(f"{ictx}.cols must be a non-empty list of non-empty column names")
+        if allow_missing_opt and "allow_missing" in item and not isinstance(item["allow_missing"], bool):
+            raise ValueError(f"{ictx}.allow_missing must be a boolean")
+
+
 def _spec_graph_requirement(spec: dict) -> str | None:
     ex = spec.get("exclude") or {}
     req = _where_graph_requirement(ex.get("where"), "exclude.where")
@@ -300,6 +355,11 @@ def _spec_graph_requirement(spec: dict) -> str | None:
         req = _where_graph_requirement(r.get("where"), f"{ctx}.where")
         if req:
             return req
+        for pk in ("same_as", "different_from"):
+            for rule in _normalize_partition_rules(r.get(pk)):
+                for col in _partition_rule_cols(rule):
+                    if col in GRAPH_DERIVED_COLS:
+                        return f"{ctx}.{pk}[{col!r}]"
         if r.get("graph_neighbors") is not None:
             return f"{ctx}.graph_neighbors"
         cap = r.get("cap") or {}
@@ -391,6 +451,10 @@ def validate_spec(spec: object) -> dict:
         if rname in seen_roles:
             raise ValueError(f"Duplicate role name in cohort spec: {rname!r}")
         _validate_where(r.get("where"), f"{ctx}.where")
+        if "same_as" in r and r["same_as"] is not None:
+            _validate_partition_rules(r["same_as"], f"{ctx}.same_as", idx, seen_roles, allow_missing_opt=False)
+        if "different_from" in r and r["different_from"] is not None:
+            _validate_partition_rules(r["different_from"], f"{ctx}.different_from", idx, seen_roles, allow_missing_opt=True)
         if r.get("neighbors") is not None and r.get("graph_neighbors") is not None:
             raise ValueError(f"{ctx} cannot specify both 'neighbors' and 'graph_neighbors'; use separate ordered roles")
         if "neighbors" in r and r["neighbors"] is not None:
@@ -566,6 +630,7 @@ def load_panel_jsonl(panel_path: Path) -> dict:
     links: list[dict] = []
     proposals: list[dict] = []
     linked_ids: set[str] = set()
+    active_maps_by_id: dict[str, set[str]] = defaultdict(set)
 
     for r in records[1:]:
         k = r.get("kind")
@@ -579,10 +644,17 @@ def load_panel_jsonl(panel_path: Path) -> dict:
             participants.append(r)
         elif k == "entry":
             entries.append(r)
+            mid = r.get("map_id")
+            if isinstance(mid, str) and mid.strip():
+                active_maps_by_id[r["origin"]].add(mid.strip())
         elif k == "link":
             links.append(r)
             linked_ids.add(r["a"])
             linked_ids.add(r["b"])
+            mid = r.get("map_id")
+            if isinstance(mid, str) and mid.strip():
+                active_maps_by_id[r["a"]].add(mid.strip())
+                active_maps_by_id[r["b"]].add(mid.strip())
         elif k == "proposal":
             proposals.append(r)
         else:
@@ -600,6 +672,7 @@ def load_panel_jsonl(panel_path: Path) -> dict:
         links=links,
         proposals=proposals,
         linked_ids=linked_ids,
+        active_maps_by_id=dict(active_maps_by_id),
         is_union=any("networks" in p for p in people),
     )
 
@@ -657,18 +730,24 @@ def load_embedding_npz(path: Path, expected_snp_sha256: str | None = None) -> di
     )
 
 
-def _load_membership(path: Path) -> dict[str, set[str]]:
+def _load_membership(path: Path) -> tuple[dict[str, set[str]], dict[str, str]]:
     fields, rows = _read_tsv(path)
     id_col = next((c for c in ("id", "genetic_id") if c in fields), None)
     p_col = next((c for c in ("panels", "networks") if c in fields), None)
     if id_col is None or p_col is None:
         raise ValueError(f"{path} must contain id/genetic_id and panels/networks columns")
     out: dict[str, set[str]] = {}
+    map_ids: dict[str, str] = {}
+    has_map = "map_id" in fields
     for r in rows:
         pid = (r.get(id_col) or "").strip()
         if pid:
             out[pid] = _split_tokens(r.get(p_col))
-    return out
+            if has_map:
+                mv = (r.get("map_id") or "").strip()
+                if mv:
+                    map_ids[pid] = mv
+    return out, map_ids
 
 
 def _load_extra_metadata(path: Path) -> dict[str, dict[str, str]]:
@@ -766,6 +845,7 @@ def build_universe(
     graph: dict | None,
     sync: str,
     membership: dict[str, set[str]] | None,
+    membership_maps: dict[str, str] | None = None,
     extra_meta: dict[str, dict[str, str]] | None,
     births: dict[str, tuple[int, int]] | None,
     embedding: dict | None,
@@ -847,6 +927,36 @@ def build_universe(
 
         if membership and pid in membership:
             p_set.update(membership[pid])
+
+        if graph is not None and pid in graph["people_by_id"]:
+            gp = graph["people_by_id"][pid]
+            header_maps = graph["header"].get("maps")
+            panel_maps: list[str] = []
+            if isinstance(header_maps, dict):
+                panel_maps = sorted({
+                    str(header_maps[p]).strip()
+                    for p in p_set
+                    if p in header_maps and str(header_maps[p]).strip()
+                })
+            if panel_maps and "map_ids" not in rec:
+                rec["map_ids"] = panel_maps
+            if "map_id" not in rec or str(rec.get("map_id", "")).strip() == "":
+                active_m = graph.get("active_maps_by_id", {}).get(pid, set())
+                mem_m = membership_maps.get(pid, "") if membership_maps else ""
+                if len(active_m) == 1:
+                    rec["map_id"] = next(iter(active_m))
+                elif mem_m and "," not in mem_m:
+                    rec["map_id"] = mem_m
+                elif len(panel_maps) == 1:
+                    rec["map_id"] = panel_maps[0]
+                elif isinstance(header_maps, dict):
+                    root_maps = sorted({
+                        str(header_maps[p]).strip()
+                        for p in _split_tokens(gp.get("root_in"))
+                        if p in header_maps and str(header_maps[p]).strip()
+                    })
+                    if len(root_maps) == 1:
+                        rec["map_id"] = root_maps[0]
 
         if births and pid in births:
             rec.setdefault("_birth_early", births[pid][0])
@@ -1235,6 +1345,117 @@ def _select_graph_neighbors(
     return [cid for _, cid in chosen], {cid: float(h) for h, cid in chosen}
 
 
+def _resolve_seed_list(
+    seeds_spec: object,
+    role_members: dict[str, list[str]],
+    selected_order: list[str],
+    ctx: str,
+) -> list[str]:
+    if seeds_spec == "selected":
+        seed_ids = list(selected_order)
+    elif isinstance(seeds_spec, str) and seeds_spec.startswith("role:"):
+        seed_ids = list(role_members[seeds_spec[5:]])
+    else:
+        seed_ids = [str(s).strip() for s in seeds_spec]  # type: ignore[union-attr]
+    if not seed_ids:
+        raise ValueError(f"{ctx} resolved zero seed IDs for seeds={seeds_spec!r}")
+    return seed_ids
+
+
+def _scalar_col_tuple(rec: dict, cols: list[str]) -> tuple[str, ...] | None:
+    vals: list[str] = []
+    for c in cols:
+        raw = rec.get(c)
+        if raw is None or isinstance(raw, (list, tuple, set, frozenset, dict)):
+            return None
+        s = str(raw).strip()
+        if not s or s.lower() in MISSING_TOKENS:
+            return None
+        vals.append(s)
+    return tuple(vals)
+
+
+def _apply_partition_filters(
+    candidates: list[str],
+    raw_rules: object,
+    *,
+    invert: bool,
+    attrs: dict[str, dict],
+    panels_by_id: dict[str, set[str]],
+    role_members: dict[str, list[str]],
+    selected_order: list[str],
+    ctx: str,
+) -> list[str]:
+    rules = _normalize_partition_rules(raw_rules)
+    cur = list(candidates)
+    for j, rule in enumerate(rules):
+        rctx = ctx if isinstance(raw_rules, dict) else f"{ctx}[{j}]"
+        seed_ids = _resolve_seed_list(rule["seeds"], role_members, selected_order, rctx)
+        missing_seeds = [s for s in seed_ids if s not in attrs]
+        if missing_seeds:
+            raise ValueError(f"{rctx} seed ID(s) not present in universe: {missing_seeds[:5]}")
+        cols = _partition_rule_cols(rule)
+        allow_missing = bool(rule.get("allow_missing", False)) if invert else False
+
+        is_multi = (
+            len(cols) == 1
+            and (
+                cols[0] in MULTI_TOKEN_COLS
+                or any(isinstance(attrs[s].get(cols[0]), (list, tuple, set, frozenset)) for s in seed_ids)
+            )
+        )
+        if is_multi:
+            col = cols[0]
+
+            def _toks(pid: str) -> set[str]:
+                if col == "panels":
+                    return set(panels_by_id.get(pid, ()))
+                return _split_tokens(attrs[pid].get(col))
+
+            seed_tokens: set[str] = set()
+            for s in seed_ids:
+                seed_tokens.update(_toks(s))
+            if not seed_tokens:
+                raise ValueError(f"{rctx}: zero seeds have a non-missing value for {col!r}")
+
+            nxt: list[str] = []
+            for cid in cur:
+                ct = _toks(cid)
+                if not ct:
+                    if invert and allow_missing:
+                        nxt.append(cid)
+                elif invert:
+                    if ct.isdisjoint(seed_tokens):
+                        nxt.append(cid)
+                else:
+                    if not ct.isdisjoint(seed_tokens):
+                        nxt.append(cid)
+            cur = nxt
+        else:
+            seed_vals: set[tuple[str, ...]] = set()
+            for s in seed_ids:
+                tv = _scalar_col_tuple(attrs[s], cols)
+                if tv is not None:
+                    seed_vals.add(tv)
+            if not seed_vals:
+                raise ValueError(f"{rctx}: zero seeds have a non-missing value for {cols}")
+
+            nxt = []
+            for cid in cur:
+                cv = _scalar_col_tuple(attrs[cid], cols)
+                if cv is None:
+                    if invert and allow_missing:
+                        nxt.append(cid)
+                elif invert:
+                    if cv not in seed_vals:
+                        nxt.append(cid)
+                else:
+                    if cv in seed_vals:
+                        nxt.append(cid)
+            cur = nxt
+    return cur
+
+
 def select_members(
     spec: dict,
     universe_ids: list[str],
@@ -1321,6 +1542,29 @@ def select_members(
             pid for pid in eligible_ids
             if pid not in selected_role and _matches_where(pid, attrs[pid], panels_by_id[pid], where)
         ]
+
+        if r_spec.get("same_as") is not None:
+            matched = _apply_partition_filters(
+                matched,
+                r_spec["same_as"],
+                invert=False,
+                attrs=attrs,
+                panels_by_id=panels_by_id,
+                role_members=role_members,
+                selected_order=selected_order,
+                ctx=f"roles[{r_idx}].same_as",
+            )
+        if r_spec.get("different_from") is not None:
+            matched = _apply_partition_filters(
+                matched,
+                r_spec["different_from"],
+                invert=True,
+                attrs=attrs,
+                panels_by_id=panels_by_id,
+                role_members=role_members,
+                selected_order=selected_order,
+                ctx=f"roles[{r_idx}].different_from",
+            )
 
         nb_dists: dict[str, float] = {}
         rank_dists: dict[str, float] = {}
@@ -1936,7 +2180,7 @@ def run_cohort(args: argparse.Namespace) -> int:
     mem_p: Path | None = getattr(args, "membership", None)
     if mem_p is None and reg_dir is not None and (reg_dir / "membership.tsv").is_file():
         mem_p = reg_dir / "membership.tsv"
-    membership = _load_membership(mem_p) if mem_p is not None else None
+    membership, membership_maps = _load_membership(mem_p) if mem_p is not None else (None, None)
     extra_meta = _load_extra_metadata(args.metadata) if getattr(args, "metadata", None) is not None else None
 
     emb = None
@@ -1952,6 +2196,7 @@ def run_cohort(args: argparse.Namespace) -> int:
         graph=graph,
         sync=sync,
         membership=membership,
+        membership_maps=membership_maps,
         extra_meta=extra_meta,
         births=births,
         embedding=emb,
