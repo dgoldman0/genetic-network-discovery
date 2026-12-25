@@ -217,6 +217,56 @@ OPENBLAS_NUM_THREADS=1 python3 -B tools/experimental/stage2_validate.py \
   --out work/stage2_audit
 ```
 
+## `scan_consensus.py` — Diploid consensus-template haplotype scanner & audit battery
+
+Builds forced-allele consensus templates from diploid carrier genotypes across
+curated shared single-copy loci (`--loci` TSV and/or repeatable `--locus`
+specs), scans a target packed bundle (`--bundle`, pseudo-haploid or diploid)
+on alternating disjoint physical blocks (`--block-bp`, default `250 kb`), and
+runs a four-part diagnostic audit on every passing hit:
+
+1. Disjoint alternating-block two-half replication (`d_z`, `h_z`, `d_ztv`,
+   `h_ztv`).
+2. Per-carrier diploid opposite-homozygote (OH) ratios inside the locus versus
+   same-chromosome flanking background (`--oh-pad-bp`, default `5 Mb`),
+   reporting best- and worst-carrier all-SNP and transversion ratios.
+3. Non-overlapping genetic-bin continuity (`--bin-cm`, default `2 cM`) and
+   continuous two-state IBD1 forward-backward HMM spans across every defining
+   carrier (`--flank-cm`, default `15 cM`).
+4. Whole-collection rank-specificity benchmarking across all non-member
+   profiles in `--bundle` (`specificity.tsv`), separating lineage-specific
+   tracts from widespread ancient background haplotype blocks.
+
+Requires Python 3.10+ and NumPy only in default mode (reading diploid carriers
+from a `--diploid-bundle` packed via `pack_panel.py --het-policy keep` or
+directly from `--bundle` when heterozygotes are retained). Passing
+`--diploid-h5-dir` lazily imports `h5py` to read per-chromosome `GLIMPSE2` /
+`ancIBD` HDF5 files harmonized strictly by `(chrom, bp, REF, ALT)`. Optional
+`--date-col` + `--direction {all,backward,nonforward}` and `--control-col` /
+`--control-ids` support chronological earlier-to-even-earlier scans alongside
+built-in positive controls, emitting `loci_summary.tsv`, `hits.tsv`,
+`specificity.tsv`, and `scan_manifest.tsv`.
+
+```sh
+# 1. Scan a pseudo-haploid target bundle using diploid carriers packed with --het-policy keep:
+python3 -B tools/experimental/scan_consensus.py \
+  --bundle work/merged_screen_bundle \
+  --diploid-bundle work/diploid_carriers_bundle \
+  --loci curated/shared_loci.tsv \
+  --date-col mean_ce --direction backward \
+  --control-col is_focal_ctrl=1 \
+  --meta-cols panel,mean_ce,site \
+  --out work/consensus_scan
+
+# 2. Scan directly from GLIMPSE2/ancIBD per-chromosome HDF5 files (requires h5py):
+python3 -B tools/experimental/scan_consensus.py \
+  --bundle work/merged_screen_bundle \
+  --diploid-h5-dir work/ancibd_h5 \
+  --min-gp 0.99 --id-alias curated/h5_aliases.tsv \
+  --locus L1:chr14:38.82-46.38cm:CARRIER_A,CARRIER_B,CARRIER_C \
+  --out work/consensus_scan_h5
+```
+
 ## `format_network.py` — Curated `schema: 1` serializer & `ancIBD` screen formatter
 
 Stdlib-only serializer enforcing [SCOPE.md](../../SCOPE.md)'s explicit human-review
@@ -291,9 +341,19 @@ python3 -B tools/experimental/format_network.py ancibd-screens \
   coordinates and calibrating `MAD` on cross-group pairs (when `--group-col` is
   set) or reference-only pairs otherwise. Fails closed if `--basis-col` and
   `--basis-ids` are combined or paired with `--identity-only`.
-- **No automated link promotion (`stage2_validate.py`, `format_network.py`):**
-  `stage2_validate.py` emits purely descriptive diagnostics and peer provenance,
-  while `format_network.py` accepts only explicitly curated TSV inputs (failing
+- **Diploid carrier & polarity guards (`scan_consensus.py`):** Requires `>= 2`
+  distinct carriers per locus, verifies `markers.snp` SHA-256 identity between
+  `--bundle` and `--diploid-bundle` (or drops duplicate physical positions and
+  harmonizes exact `(REF, ALT)` orientation when using `--diploid-h5-dir`),
+  fails closed if a defining carrier exhibits `< 2%` heterozygosity (guarding
+  against accidentally passing pseudo-haploid genotypes as diploid carriers,
+  unless `--allow-no-het-carriers` is explicitly set), and fails closed if any
+  carrier present in both the diploid source and `--bundle` shows `< 90%`
+  homozygote polarity concordance across `>= 200` shared sites.
+- **No automated link promotion (`stage2_validate.py`, `scan_consensus.py`, `format_network.py`):**
+  `stage2_validate.py` and `scan_consensus.py` emit purely descriptive
+  diagnostics, continuity flags, and specificity/peer provenance, while
+  `format_network.py` accepts only explicitly curated TSV inputs (failing
   closed on held-pair links) and keeps `ancIBD` imports tagged as `basis=screen`.
 
 ## Verification
