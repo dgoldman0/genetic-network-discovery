@@ -96,11 +96,21 @@ Extracts reproducible, provenance-pinned cohorts from a packed `Adaptive Kinship
 bundle (`bundle`), a `schema: 1` `Genetic Network Discovery` panel or merged
 registry (`graph`), or both synchronized in one cohort directory (`both`) from a
 single JSON specification (`cohort_schema: 1`). Supports ordered roles (`focal`,
-`anchor`, `background`), global `exclude`, metadata/panel/date-overlap filters,
-deterministic per-group caps (`cap`, e.g. site or family caps), and
-ancestry-space neighborhoods (`neighbors` over a `prescreen_global.py`
-`embedding.npz` with `mean`, `per_seed`, `centroid`, or `min` distance modes and
-optional `min_ratio` / `mutual_min_ratio` / hold exclusions).
+`anchor`, `background`), global `exclude` (including `cohorts` and `specs` to
+subtract saved cohorts or specs), `--complement` / `complement: true` (complement
+of a spec within the non-excluded universe), metadata and graph-topology filters
+(`panels_*`, `columns_*`, `ranges`, `date_overlap`, `roots_only`, `linked_only`,
+`singletons_only`, `family_singletons_only`, recursive `not`), deterministic
+per-group caps (`cap`, e.g. site caps or 1-per-family quotients via
+`family_component_id`), ancestry-space neighborhoods (`neighbors` over a
+`prescreen_global.py` `embedding.npz` with `mean`, `per_seed`, `centroid`, or
+`min` distance modes and optional `min_ratio` / `mutual_min_ratio` / hold
+exclusions), and graph-space neighborhoods (`graph_neighbors` for full
+connected-component closure or bounded `k`-hop expansion over `links` or
+`family` edges). When a graph (`--panel` or `--registry`) is supplied—including
+optionally in `bundle` mode for topology-only filtering—`link_degree`,
+`link_component_id`, `link_component_size`, `family_degree`,
+`family_component_id`, and `family_component_size` are populated automatically.
 
 In `graph` mode, extracted cohorts work on both standalone multi-panel
 registries (`source_networks` + standalone `lineages.jsonl`) and legacy
@@ -133,6 +143,12 @@ python3 -B tools/experimental/select_cohort.py both \
   --registry /path/to/genetic-networks/current \
   --spec cohort.json --sync intersection \
   --out work/unified_cohort
+
+# 4. Extract the complement of a cohort spec (respecting its exclude block):
+python3 -B tools/experimental/select_cohort.py graph \
+  --registry /path/to/genetic-networks/current \
+  --spec cohort.json --complement \
+  --out work/not_cohort
 ```
 
 ## `prescreen_global.py` — Global OOF-SVD pre-screener & uniform-mask duplicate guard
@@ -238,9 +254,11 @@ python3 -B tools/experimental/format_network.py ancibd-screens \
   grids, duplicate `genetic_id` rows (unless `--on-duplicate-id keep-first` is
   passed), and duplicate `PRIMARY` `master_id` values across distinct profiles.
 - **Strict declarative cohort schema (`select_cohort.py`):** Rejects unknown
-  JSON keys, duplicate JSON keys, forward role references in `neighbors.seeds`,
-  mismatched `embedding.npz` `snp_sha256` digests, companion release mismatches,
-  empty selections, and partial bundle/graph mismatches under default
+  JSON keys, duplicate JSON keys, forward role references in `neighbors.seeds`
+  or `graph_neighbors.seeds`, cyclic `exclude.specs` references, graph-topology
+  selectors without `--panel`/`--registry`, mismatched `embedding.npz`
+  `snp_sha256` digests, companion release mismatches, empty selections (or
+  empty complements), and partial bundle/graph mismatches under default
   `--sync strict`. Keeps `panel.tsv` `role` intact while recording cohort roles
   in `cohort_role` and `cohort_members.tsv`.
 - **Mixed-density duplicate & SVD guard (`prescreen_global.py`):** Automatically

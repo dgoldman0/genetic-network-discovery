@@ -586,6 +586,220 @@ class SelectCohortTests(unittest.TestCase):
             self.assertEqual(set(p_sn.people), {"C1"})
             self.assertEqual(p_sn.people["C1"]["source_networks"], ["steppe"])
 
+    def test_singletons_family_quotient_graph_neighbors_and_complements(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Graph topology:
+            #   Links chain: F1 -- F2 -- F3 -- H2  (and hold on (F1, H2))
+            #   Pedigree-only recorded arm: P1 -- P2
+            #   True singletons: S1, S2, H1
+            #   Reserved: R1
+            panel_recs = [
+                dict(kind="panel", schema=1, name="Topo", build="GRCh37", min_cm="4"),
+                dict(kind="person", id="F1", date="500 CE", mean_ce=500, assay="1240k", review="ok", root=True, reserved=False, site="SiteA"),
+                dict(kind="person", id="F2", date="500 CE", mean_ce=500, assay="1240k", review="ok", root=True, reserved=False, site="SiteA"),
+                dict(kind="person", id="F3", date="500 CE", mean_ce=500, assay="1240k", review="ok", root=True, reserved=False, site="SiteA"),
+                dict(kind="person", id="H2", date="500 CE", mean_ce=500, assay="1240k", review="ok", root=True, reserved=False, site="SiteA"),
+                dict(kind="person", id="P1", date="500 CE", mean_ce=500, assay="1240k", review="ok", root=True, reserved=False, site="SiteB"),
+                dict(kind="person", id="P2", date="500 CE", mean_ce=500, assay="1240k", review="ok", root=True, reserved=False, site="SiteB"),
+                dict(kind="person", id="S1", date="500 CE", mean_ce=500, assay="1240k", review="ok", root=True, reserved=False, site="SiteC"),
+                dict(kind="person", id="S2", date="500 CE", mean_ce=500, assay="1240k", review="ok", root=True, reserved=False, site="SiteC"),
+                dict(kind="person", id="H1", date="500 CE", mean_ce=500, assay="1240k", review="ok", root=True, reserved=False, site="SiteC"),
+                dict(kind="person", id="R1", date="500 CE", mean_ce=500, assay="1240k", review="ok", root=False, reserved=True, site="SiteC"),
+                dict(kind="link", a="F1", b="F2", span=[1, 100, 200, "0", "15"], ref="l1", network="p1", map_id="m1"),
+                dict(kind="link", a="F2", b="F3", span=[1, 100, 200, "0", "15"], ref="l2", network="p1", map_id="m1"),
+                dict(kind="link", a="F3", b="H2", span=[1, 100, 200, "0", "15"], ref="l3", network="p1", map_id="m1"),
+            ]
+            panel_p = root / "panel.jsonl"
+            panel_p.write_text("".join(json.dumps(r) + "\n" for r in panel_recs), encoding="utf-8")
+            dig = Panel.read(panel_p).digest
+
+            ped_recs = [
+                dict(kind="arm", release=dig, a="P1", b="P2", evidence="recorded",
+                     markers=None, detection=None, copy="unknown", parent="unknown", source="lit"),
+                dict(kind="arm", release=dig, a="F1", b="H2", evidence="hold",
+                     markers=None, detection=None, copy="unknown", parent="unknown", source="dup"),
+            ]
+            ped_p = root / "pedigrees.jsonl"
+            ped_p.write_text("".join(json.dumps(r) + "\n" for r in ped_recs), encoding="utf-8")
+
+            meta_p = root / "meta.tsv"
+            meta_p.write_text(
+                "genetic_id\tn_called\n"
+                "F1\t100\nF2\t500\nF3\t200\nH2\t50\n"
+                "P1\t300\nP2\t400\nS1\t250\nS2\t150\nH1\t100\nR1\t999\n",
+                encoding="utf-8",
+            )
+
+            # 1a. singletons_only (zero measured links) vs family_singletons_only (zero links & zero family arms)
+            spec_ls = root / "link_singletons.json"
+            spec_ls.write_text(json.dumps({
+                "cohort_schema": 1, "name": "Link singletons",
+                "exclude": {"reserved": True},
+                "roles": [{"role": "singletons", "where": {"singletons_only": True}}],
+            }), encoding="utf-8")
+            out_ls = root / "out_ls"
+            self.assertEqual(sc.main([
+                "graph", "--panel", str(panel_p), "--pedigrees", str(ped_p),
+                "--spec", str(spec_ls), "--out", str(out_ls),
+            ]), 0)
+            self.assertEqual(set(Panel.read(out_ls / "panel.jsonl").people), {"P1", "P2", "S1", "S2", "H1"})
+
+            spec_fs = root / "fam_singletons.json"
+            spec_fs.write_text(json.dumps({
+                "cohort_schema": 1, "name": "Family singletons",
+                "exclude": {"reserved": True},
+                "roles": [{"role": "singletons", "where": {"family_singletons_only": True}}],
+            }), encoding="utf-8")
+            out_fs = root / "out_fs"
+            self.assertEqual(sc.main([
+                "graph", "--panel", str(panel_p), "--pedigrees", str(ped_p),
+                "--spec", str(spec_fs), "--out", str(out_fs),
+            ]), 0)
+            self.assertEqual(set(Panel.read(out_fs / "panel.jsonl").people), {"S1", "S2", "H1"})
+
+            # 1b. 1-per-family quotient via cap on family_component_id ordered by n_called
+            spec_q = root / "quotient.json"
+            spec_q.write_text(json.dumps({
+                "cohort_schema": 1, "name": "Family quotient",
+                "exclude": {"reserved": True},
+                "roles": [{
+                    "role": "unrelated",
+                    "cap": {"group_col": "family_component_id", "max_per_group": 1, "order_by": "n_called", "descending": True},
+                }],
+            }), encoding="utf-8")
+            out_q = root / "out_q"
+            self.assertEqual(sc.main([
+                "graph", "--panel", str(panel_p), "--pedigrees", str(ped_p), "--metadata", str(meta_p),
+                "--spec", str(spec_q), "--out", str(out_q),
+            ]), 0)
+            self.assertEqual(set(Panel.read(out_q / "panel.jsonl").people), {"F2", "P2", "S1", "S2", "H1"})
+
+            # 2. graph_neighbors: 1-hop vs full component closure (respecting holds) vs family edges
+            spec_h1 = root / "hops1.json"
+            spec_h1.write_text(json.dumps({
+                "cohort_schema": 1, "name": "1-hop links",
+                "exclude": {"reserved": True},
+                "roles": [
+                    {"role": "focal", "where": {"ids": ["F1"]}},
+                    {"role": "near", "graph_neighbors": {"seeds": "role:focal", "edges": "links", "hops": 1}},
+                ],
+            }), encoding="utf-8")
+            out_h1 = root / "out_h1"
+            self.assertEqual(sc.main([
+                "graph", "--panel", str(panel_p), "--pedigrees", str(ped_p),
+                "--spec", str(spec_h1), "--out", str(out_h1),
+            ]), 0)
+            self.assertEqual(set(Panel.read(out_h1 / "panel.jsonl").people), {"F1", "F2"})
+
+            spec_cc = root / "closure.json"
+            spec_cc.write_text(json.dumps({
+                "cohort_schema": 1, "name": "Full link component minus held",
+                "exclude": {"reserved": True},
+                "roles": [
+                    {"role": "focal", "where": {"ids": ["F1"]}},
+                    {"role": "cluster", "graph_neighbors": {"seeds": "role:focal", "edges": "links", "hops": None}},
+                ],
+            }), encoding="utf-8")
+            out_cc = root / "out_cc"
+            self.assertEqual(sc.main([
+                "graph", "--panel", str(panel_p), "--pedigrees", str(ped_p),
+                "--spec", str(spec_cc), "--out", str(out_cc),
+            ]), 0)
+            # H2 is reachable via F1-F2-F3-H2 but held against seed F1 -> excluded!
+            self.assertEqual(set(Panel.read(out_cc / "panel.jsonl").people), {"F1", "F2", "F3"})
+
+            spec_fam = root / "fam_closure.json"
+            spec_fam.write_text(json.dumps({
+                "cohort_schema": 1, "name": "Family arm closure",
+                "exclude": {"reserved": True},
+                "roles": [
+                    {"role": "cluster", "graph_neighbors": {"seeds": ["P1"], "edges": "family", "hops": None}},
+                ],
+            }), encoding="utf-8")
+            out_fam = root / "out_fam"
+            self.assertEqual(sc.main([
+                "graph", "--panel", str(panel_p), "--pedigrees", str(ped_p),
+                "--spec", str(spec_fam), "--out", str(out_fam),
+            ]), 0)
+            self.assertEqual(set(Panel.read(out_fam / "panel.jsonl").people), {"P1", "P2"})
+
+            # 3a. Direct --complement respects exclude.reserved and writes reproducible complement:true spec
+            spec_base = root / "linked_base.json"
+            spec_base.write_text(json.dumps({
+                "cohort_schema": 1, "name": "Linked cluster",
+                "exclude": {"reserved": True},
+                "roles": [{"role": "linked", "where": {"ranges": {"link_component_size": [2, None]}}}],
+            }), encoding="utf-8")
+            out_comp = root / "out_comp"
+            self.assertEqual(sc.main([
+                "graph", "--panel", str(panel_p), "--pedigrees", str(ped_p),
+                "--spec", str(spec_base), "--complement", "--out", str(out_comp),
+            ]), 0)
+            self.assertEqual(set(Panel.read(out_comp / "panel.jsonl").people), {"P1", "P2", "S1", "S2", "H1"})
+            self.assertTrue(json.loads((out_comp / "cohort_spec.json").read_text(encoding="utf-8"))["complement"])
+            # Re-running the saved cohort_spec.json without --complement reproduces the complement identically!
+            out_comp_re = root / "out_comp_re"
+            self.assertEqual(sc.main([
+                "graph", "--panel", str(panel_p), "--pedigrees", str(ped_p),
+                "--spec", str(out_comp / "cohort_spec.json"), "--out", str(out_comp_re),
+            ]), 0)
+            self.assertEqual(
+                set(Panel.read(out_comp_re / "panel.jsonl").people),
+                set(Panel.read(out_comp / "panel.jsonl").people),
+            )
+
+            # 3b. Scoped complement via exclude.cohorts (dir + jsonl), exclude.specs, and where.not
+            spec_ec = root / "ex_cohort.json"
+            spec_ec.write_text(json.dumps({
+                "cohort_schema": 1, "name": "SiteB+C minus fam_singletons",
+                "exclude": {"reserved": True, "cohorts": [str(out_fs)]},
+                "roles": [{"role": "rest", "where": {"not": {"columns_in": {"site": ["SiteA"]}}}}],
+            }), encoding="utf-8")
+            out_ec = root / "out_ec"
+            self.assertEqual(sc.main([
+                "graph", "--panel", str(panel_p), "--pedigrees", str(ped_p),
+                "--spec", str(spec_ec), "--out", str(out_ec),
+            ]), 0)
+            self.assertEqual(set(Panel.read(out_ec / "panel.jsonl").people), {"P1", "P2"})
+            mf_ec = sc._read_tsv(out_ec / "cohort_manifest.tsv")[1]
+            self.assertTrue(any(r["kind"] == "exclude_cohort" and r["count"] == "3" for r in mf_ec))
+
+            spec_es = root / "ex_spec.json"
+            spec_es.write_text(json.dumps({
+                "cohort_schema": 1, "name": "All minus linked_base spec",
+                "exclude": {"reserved": True, "specs": [str(spec_base)]},
+                "roles": [{"role": "complement", "where": {"not": {"ids": ["H1"]}}}],
+            }), encoding="utf-8")
+            out_es = root / "out_es"
+            self.assertEqual(sc.main([
+                "graph", "--panel", str(panel_p), "--pedigrees", str(ped_p),
+                "--spec", str(spec_es), "--out", str(out_es),
+            ]), 0)
+            self.assertEqual(set(Panel.read(out_es / "panel.jsonl").people), {"P1", "P2", "S1", "S2"})
+            mf_es = sc._read_tsv(out_es / "cohort_manifest.tsv")[1]
+            self.assertTrue(any(r["kind"] == "exclude_spec" and r["count"] == "4" for r in mf_es))
+
+            # Cyclic exclude.specs fails closed
+            cyc_a, cyc_b = root / "cyc_a.json", root / "cyc_b.json"
+            cyc_a.write_text(json.dumps({"cohort_schema": 1, "name": "A", "exclude": {"specs": [str(cyc_b)]}, "roles": [{"role": "r"}]}), encoding="utf-8")
+            cyc_b.write_text(json.dumps({"cohort_schema": 1, "name": "B", "exclude": {"specs": [str(cyc_a)]}, "roles": [{"role": "r"}]}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Cyclic exclude.specs"):
+                sc.main(["graph", "--panel", str(panel_p), "--spec", str(cyc_a), "--out", str(root / "out_cyc")])
+
+            # 4. Bundle mode: fail-closed without graph, succeeds with optional --panel (writing bundle only)
+            b_rows = [dict(genetic_id=pid, master_id=pid, role="PRIMARY") for pid in ("F1", "F2", "F3", "H2", "P1", "P2", "S1", "S2", "H1")]
+            bundle_dir = _make_synthetic_bundle(root / "topo_bundle", b_rows, np.zeros((len(b_rows), 16), dtype=np.uint8))
+            with self.assertRaisesRegex(ValueError, "requires a graph"):
+                sc.main(["bundle", "--bundle", str(bundle_dir), "--spec", str(spec_q), "--out", str(root / "out_fail_b")])
+            out_bq = root / "out_bq"
+            self.assertEqual(sc.main([
+                "bundle", "--bundle", str(bundle_dir), "--panel", str(panel_p), "--pedigrees", str(ped_p),
+                "--metadata", str(meta_p), "--spec", str(spec_q), "--out", str(out_bq),
+            ]), 0)
+            self.assertFalse((out_bq / "panel.jsonl").exists())
+            self.assertEqual({r["genetic_id"] for r in sc._read_tsv(out_bq / "panel.tsv")[1]}, {"F2", "P2", "S1", "S2", "H1"})
+
 
 if __name__ == "__main__":
     unittest.main()

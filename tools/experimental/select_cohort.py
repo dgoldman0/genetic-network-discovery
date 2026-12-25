@@ -7,16 +7,24 @@ registry release (`graph`), or both synchronized on the exact same individual se
 (`both`), driven by a single declarative JSON specification (`cohort_schema: 1`).
 
 Supported selection primitives (composable across ordered roles such as `focal`,
-`anchor`, and `background`, plus global `exclude`):
-  - Metadata filters (`panels_any`/`panels_all`/`panels_none`, `columns_in`,
-    `columns_not_in`, numeric `ranges`, `date_overlap`, `roots_only`, `linked_only`,
-    explicit `ids` / `ids_file`).
+`anchor`, and `background`, plus global `exclude` and optional `--complement`):
+  - Metadata and graph-topology filters (`panels_any`/`panels_all`/`panels_none`,
+    `columns_in`, `columns_not_in`, numeric `ranges`, `date_overlap`,
+    `roots_only`, `linked_only`, `singletons_only`, `family_singletons_only`,
+    recursive `not`, explicit `ids` / `ids_file`). When a graph (`--panel` or
+    `--registry`) is loaded, connected-component attributes (`link_degree`,
+    `link_component_id`, `link_component_size`, `family_degree`,
+    `family_component_id`, `family_component_size`) are exposed automatically
+    for filtering and 1-per-family quotient caps.
   - Ancestry-space neighborhoods (`neighbors`) over a `prescreen_global.py`
     `embedding.npz` (`mean`, `per_seed`, `centroid`, or `min` distance modes,
-    optional `min_ratio` / `mutual_min_ratio` and held-pair exclusion) for
-    pair-centered or overlapping-neighborhood scanning experiments.
+    optional `min_ratio` / `mutual_min_ratio` and held-pair exclusion) and
+    graph-space neighborhoods (`graph_neighbors`: full connected-component
+    closure or bounded k-hop expansion over `links` or `family` edges).
+  - Cohort complements (`--complement` / top-level `complement: true`, plus
+    `exclude.cohorts` and `exclude.specs` to subtract saved cohorts or specs).
   - Deterministic group caps (`cap`: e.g., max profiles per site or family
-    cluster, ranked by coverage, neighbor distance, lexical ID, or fixed seed).
+    component, ranked by coverage, neighbor distance, lexical ID, or fixed seed).
 
 Outputs:
   - `bundle`: standard 3-file Adaptive Kinship bundle (`panel.tsv` with
@@ -36,7 +44,7 @@ and adds only NumPy when reading `panel.npz` or `embedding.npz`.
 from __future__ import annotations
 
 import argparse
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 import csv
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
@@ -49,20 +57,26 @@ import sys
 
 MISSING_TOKENS = frozenset({"", "na", "n/a", "..", "none", "null", "-"})
 
-TOP_KEYS = frozenset({"cohort_schema", "name", "description", "roles", "exclude", "graph"})
-ROLE_KEYS = frozenset({"role", "where", "neighbors", "cap", "limit", "order_by", "descending", "seed"})
+TOP_KEYS = frozenset({"cohort_schema", "name", "description", "roles", "exclude", "graph", "complement"})
+ROLE_KEYS = frozenset({"role", "where", "neighbors", "graph_neighbors", "cap", "limit", "order_by", "descending", "seed"})
 WHERE_KEYS = frozenset({
     "ids", "ids_file", "panels_any", "panels_all", "panels_none",
     "columns_in", "columns_not_in", "ranges", "allow_missing_ranges",
     "date_overlap", "roots_only", "linked_only",
+    "singletons_only", "family_singletons_only", "not",
 })
 NEIGHBOR_KEYS = frozenset({
     "seeds", "mode", "k", "max_distance", "min_ratio", "mutual_min_ratio",
     "exclude_held", "exclude_pairs_file",
 })
+GRAPH_NEIGHBOR_KEYS = frozenset({"seeds", "edges", "hops", "exclude_held"})
 CAP_KEYS = frozenset({"group_col", "max_per_group", "order_by", "descending", "seed", "uncapped_if_missing"})
-EXCLUDE_KEYS = frozenset({"ids", "ids_file", "where", "reserved"})
+EXCLUDE_KEYS = frozenset({"ids", "ids_file", "cohorts", "specs", "where", "reserved"})
 GRAPH_KEYS = frozenset({"name", "min_cm", "include_participants", "include_all_participants", "include_proposals", "keep_cross_map_tags"})
+GRAPH_DERIVED_COLS = frozenset({
+    "link_degree", "link_component_id", "link_component_size",
+    "family_degree", "family_component_id", "family_component_size",
+})
 CROSSWALK_FIELDS = ("crosswalk", "crosswalk_source", "crosswalk_sha256")
 
 
@@ -215,6 +229,89 @@ def _canonical_panel_digest(records: list[dict]) -> str:
     return sha256(payload.encode("utf-8")).hexdigest()
 
 
+def _load_cohort_ids(path: Path) -> tuple[set[str], Path, str]:
+    """Load individual IDs from a cohort directory, cohort_members.tsv, panel.tsv, or panel.jsonl."""
+    target = path
+    if target.is_dir():
+        for cand in ("cohort_members.tsv", "panel.jsonl", "panel.tsv"):
+            if (target / cand).is_file():
+                target = target / cand
+                break
+        else:
+            raise FileNotFoundError(
+                f"Cohort directory {path} contains none of cohort_members.tsv, panel.jsonl, or panel.tsv"
+            )
+    if not target.is_file():
+        raise FileNotFoundError(f"Cohort file not found: {target}")
+    sha = file_sha256(target)
+    if target.suffix == ".jsonl":
+        ids: set[str] = set()
+        for ln in target.read_text(encoding="utf-8").splitlines():
+            if not ln.strip():
+                continue
+            row = decode_strict(ln)
+            if isinstance(row, dict) and row.get("kind") == "person":
+                ids.add(_req_label(row.get("id"), f"{target}:person.id"))
+        return ids, target, sha
+    return set(_load_id_list(target)), target, sha
+
+
+def _validate_seeds(seeds: object, ctx: str, idx: int, seen_roles: set[str]) -> None:
+    if isinstance(seeds, str):
+        if seeds != "selected":
+            if not seeds.startswith("role:"):
+                raise ValueError(f"{ctx}.seeds string must be 'selected' or 'role:<name>'")
+            target_role = seeds[5:]
+            if target_role not in seen_roles:
+                raise ValueError(
+                    f"{ctx}.seeds references unknown or later role {target_role!r}; "
+                    "roles are evaluated in order"
+                )
+        elif idx == 0:
+            raise ValueError(f"{ctx}.seeds='selected' requires at least one earlier role")
+    elif isinstance(seeds, list) and seeds and all(isinstance(s, str) and s.strip() for s in seeds):
+        pass
+    else:
+        raise ValueError(f"{ctx}.seeds must be a non-empty ID list, 'selected', or 'role:<name>'")
+
+
+def _where_graph_requirement(where: dict | None, context: str) -> str | None:
+    if not where:
+        return None
+    for bkey in ("linked_only", "singletons_only", "family_singletons_only"):
+        if where.get(bkey):
+            return f"{context}.{bkey}"
+    for mkey in ("columns_in", "columns_not_in", "ranges"):
+        for col in (where.get(mkey) or {}):
+            if col in GRAPH_DERIVED_COLS:
+                return f"{context}.{mkey}[{col!r}]"
+    if where.get("not"):
+        return _where_graph_requirement(where["not"], f"{context}.not")
+    return None
+
+
+def _spec_graph_requirement(spec: dict) -> str | None:
+    ex = spec.get("exclude") or {}
+    req = _where_graph_requirement(ex.get("where"), "exclude.where")
+    if req:
+        return req
+    for idx, r in enumerate(spec.get("roles") or ()):
+        ctx = f"roles[{idx}]"
+        req = _where_graph_requirement(r.get("where"), f"{ctx}.where")
+        if req:
+            return req
+        if r.get("graph_neighbors") is not None:
+            return f"{ctx}.graph_neighbors"
+        cap = r.get("cap") or {}
+        if cap.get("group_col") in GRAPH_DERIVED_COLS:
+            return f"{ctx}.cap.group_col={cap['group_col']!r}"
+        if cap.get("order_by") in GRAPH_DERIVED_COLS:
+            return f"{ctx}.cap.order_by={cap['order_by']!r}"
+        if r.get("order_by") in GRAPH_DERIVED_COLS:
+            return f"{ctx}.order_by={r['order_by']!r}"
+    return None
+
+
 def _validate_where(where: object, context: str) -> dict:
     if where is None:
         return {}
@@ -262,9 +359,13 @@ def _validate_where(where: object, context: str) -> dict:
             raise ValueError(f"{context}.date_overlap bounds must be finite numbers or null")
         if lo is not None and hi is not None and lo > hi:
             raise ValueError(f"{context}.date_overlap lower bound > upper bound")
-    for bkey in ("roots_only", "linked_only"):
+    for bkey in ("roots_only", "linked_only", "singletons_only", "family_singletons_only"):
         if bkey in out and not isinstance(out[bkey], bool):
             raise ValueError(f"{context}.{bkey} must be a boolean")
+    if "not" in out and out["not"] is not None:
+        if not isinstance(out["not"], dict) or not out["not"]:
+            raise ValueError(f"{context}.not must be a non-empty where object")
+        out["not"] = _validate_where(out["not"], f"{context}.not")
     return out
 
 
@@ -277,6 +378,8 @@ def validate_spec(spec: object) -> dict:
     if "description" in spec and spec["description"] is not None:
         if not isinstance(spec["description"], str):
             raise ValueError("cohort spec description must be a string")
+    if "complement" in spec and not isinstance(spec["complement"], bool):
+        raise ValueError("cohort spec complement must be a boolean")
     roles = spec.get("roles")
     if not isinstance(roles, list) or not roles:
         raise ValueError("cohort spec requires a non-empty 'roles' list")
@@ -288,26 +391,12 @@ def validate_spec(spec: object) -> dict:
         if rname in seen_roles:
             raise ValueError(f"Duplicate role name in cohort spec: {rname!r}")
         _validate_where(r.get("where"), f"{ctx}.where")
+        if r.get("neighbors") is not None and r.get("graph_neighbors") is not None:
+            raise ValueError(f"{ctx} cannot specify both 'neighbors' and 'graph_neighbors'; use separate ordered roles")
         if "neighbors" in r and r["neighbors"] is not None:
             nb = r["neighbors"]
             _check_keys(nb, NEIGHBOR_KEYS, f"{ctx}.neighbors")
-            seeds = nb.get("seeds")
-            if isinstance(seeds, str):
-                if seeds != "selected":
-                    if not seeds.startswith("role:"):
-                        raise ValueError(f"{ctx}.neighbors.seeds string must be 'selected' or 'role:<name>'")
-                    target_role = seeds[5:]
-                    if target_role not in seen_roles:
-                        raise ValueError(
-                            f"{ctx}.neighbors.seeds references unknown or later role {target_role!r}; "
-                            "roles are evaluated in order"
-                        )
-                elif idx == 0:
-                    raise ValueError(f"{ctx}.neighbors.seeds='selected' requires at least one earlier role")
-            elif isinstance(seeds, list) and seeds and all(isinstance(s, str) and s.strip() for s in seeds):
-                pass
-            else:
-                raise ValueError(f"{ctx}.neighbors.seeds must be a non-empty ID list, 'selected', or 'role:<name>'")
+            _validate_seeds(nb.get("seeds"), f"{ctx}.neighbors", idx, seen_roles)
             mode = nb.get("mode", "mean")
             if mode not in ("mean", "per_seed", "centroid", "min"):
                 raise ValueError(f"{ctx}.neighbors.mode must be one of mean, per_seed, centroid, min")
@@ -330,6 +419,18 @@ def validate_spec(spec: object) -> dict:
                 raise ValueError(f"{ctx}.neighbors.exclude_held must be a boolean")
             if "exclude_pairs_file" in nb and nb["exclude_pairs_file"] is not None:
                 _req_label(nb["exclude_pairs_file"], f"{ctx}.neighbors.exclude_pairs_file")
+        if "graph_neighbors" in r and r["graph_neighbors"] is not None:
+            gn = r["graph_neighbors"]
+            _check_keys(gn, GRAPH_NEIGHBOR_KEYS, f"{ctx}.graph_neighbors")
+            _validate_seeds(gn.get("seeds"), f"{ctx}.graph_neighbors", idx, seen_roles)
+            edges = gn.get("edges", "links")
+            if edges not in ("links", "family"):
+                raise ValueError(f"{ctx}.graph_neighbors.edges must be 'links' or 'family'")
+            hops = gn.get("hops")
+            if hops is not None and (type(hops) is not int or hops < 1):
+                raise ValueError(f"{ctx}.graph_neighbors.hops must be null or an integer >= 1")
+            if "exclude_held" in gn and not isinstance(gn["exclude_held"], bool):
+                raise ValueError(f"{ctx}.graph_neighbors.exclude_held must be a boolean")
         if "cap" in r and r["cap"] is not None:
             cap = r["cap"]
             _check_keys(cap, CAP_KEYS, f"{ctx}.cap")
@@ -359,8 +460,9 @@ def validate_spec(spec: object) -> dict:
     if "exclude" in spec and spec["exclude"] is not None:
         ex = spec["exclude"]
         _check_keys(ex, EXCLUDE_KEYS, "exclude")
-        if "ids" in ex and (not isinstance(ex["ids"], list) or not all(isinstance(x, str) and x.strip() for x in ex["ids"])):
-            raise ValueError("exclude.ids must be a list of non-empty strings")
+        for list_k in ("ids", "cohorts", "specs"):
+            if list_k in ex and (not isinstance(ex[list_k], list) or not all(isinstance(x, str) and x.strip() for x in ex[list_k])):
+                raise ValueError(f"exclude.{list_k} must be a list of non-empty strings")
         if "ids_file" in ex and ex["ids_file"] is not None:
             _req_label(ex["ids_file"], "exclude.ids_file")
         if "where" in ex:
@@ -582,8 +684,84 @@ def _load_extra_metadata(path: Path) -> dict[str, dict[str, str]]:
     return out
 
 
+def _compute_components(nodes: list[str], adj: dict[str, set[str]]) -> tuple[dict[str, str], dict[str, int]]:
+    comp_id: dict[str, str] = {}
+    comp_size: dict[str, int] = {}
+    visited: set[str] = set()
+    for start in nodes:
+        if start in visited:
+            continue
+        members: list[str] = []
+        q = deque([start])
+        visited.add(start)
+        while q:
+            u = q.popleft()
+            members.append(u)
+            for v in adj.get(u, ()):
+                if v not in visited:
+                    visited.add(v)
+                    q.append(v)
+        cid = min(members)
+        sz = len(members)
+        for m in members:
+            comp_id[m] = cid
+            comp_size[m] = sz
+    return comp_id, comp_size
+
+
+def build_graph_topology(
+    graph: dict | None,
+    pedigrees_records: list[dict] | None,
+    holds: set[tuple[str, str]],
+) -> dict | None:
+    """Compute measured-link and family (links + recorded/parent_child) adjacency & components."""
+    if graph is None:
+        return None
+    people_by_id = graph["people_by_id"]
+    nodes = sorted(people_by_id)
+    reserved = {pid for pid, p in people_by_id.items() if p.get("reserved", False)}
+    link_adj: dict[str, set[str]] = {pid: set() for pid in nodes}
+    family_adj: dict[str, set[str]] = {pid: set() for pid in nodes}
+
+    for lk in graph["links"]:
+        a, b = lk["a"], lk["b"]
+        if a not in people_by_id or b not in people_by_id or a in reserved or b in reserved:
+            continue
+        pk = (a, b) if a < b else (b, a)
+        if pk in holds:
+            continue
+        link_adj[a].add(b)
+        link_adj[b].add(a)
+        family_adj[a].add(b)
+        family_adj[b].add(a)
+
+    if pedigrees_records:
+        for r in pedigrees_records:
+            if r.get("kind") == "arm" and r.get("evidence") in ("recorded", "parent_child"):
+                a, b = r["a"], r["b"]
+                if a not in people_by_id or b not in people_by_id or a in reserved or b in reserved:
+                    continue
+                pk = (a, b) if a < b else (b, a)
+                if pk in holds:
+                    continue
+                family_adj[a].add(b)
+                family_adj[b].add(a)
+
+    link_cid, link_csz = _compute_components(nodes, link_adj)
+    fam_cid, fam_csz = _compute_components(nodes, family_adj)
+    return dict(
+        link_adj=link_adj,
+        family_adj=family_adj,
+        link_cid=link_cid,
+        link_csz=link_csz,
+        fam_cid=fam_cid,
+        fam_csz=fam_csz,
+    )
+
+
 def build_universe(
     *,
+    mode: str = "both",
     bundle: dict | None,
     graph: dict | None,
     sync: str,
@@ -591,9 +769,18 @@ def build_universe(
     extra_meta: dict[str, dict[str, str]] | None,
     births: dict[str, tuple[int, int]] | None,
     embedding: dict | None,
+    graph_topo: dict | None = None,
 ) -> tuple[list[str], dict[str, dict], dict[str, set[str]]]:
     """Assemble unified per-ID attribute table for filtering and provenance."""
-    if bundle is not None and graph is not None:
+    if mode == "bundle":
+        if bundle is None:
+            raise ValueError("bundle mode requires a packed bundle")
+        ids = list(bundle["gids"])
+    elif mode == "graph":
+        if graph is None:
+            raise ValueError("graph mode requires a panel or registry")
+        ids = [p["id"] for p in graph["people"]]
+    elif bundle is not None and graph is not None:
         b_order = list(bundle["gids"])
         b_set = set(b_order)
         g_order = [p["id"] for p in graph["people"]]
@@ -637,6 +824,13 @@ def build_universe(
             rec["_root"] = bool(gp.get("root", False))
             rec["_reserved"] = bool(gp.get("reserved", False))
             rec["_linked"] = pid in linked_ids
+            if graph_topo is not None and pid in graph_topo["link_cid"]:
+                rec["link_degree"] = len(graph_topo["link_adj"][pid])
+                rec["link_component_id"] = graph_topo["link_cid"][pid]
+                rec["link_component_size"] = graph_topo["link_csz"][pid]
+                rec["family_degree"] = len(graph_topo["family_adj"][pid])
+                rec["family_component_id"] = graph_topo["fam_cid"][pid]
+                rec["family_component_size"] = graph_topo["fam_csz"][pid]
         else:
             rec["_root"] = False
             rec["_reserved"] = False
@@ -685,15 +879,25 @@ def _row_date_interval(rec: dict) -> tuple[float, float] | None:
     return None
 
 
+def _compile_where(where: dict | None, base_dir: Path | None) -> dict:
+    if not where:
+        return {}
+    compiled = dict(where)
+    compiled["_id_set"] = _resolve_where_ids(where, base_dir)
+    if where.get("not"):
+        compiled["_not"] = _compile_where(where["not"], base_dir)
+    return compiled
+
+
 def _matches_where(
     pid: str,
     rec: dict,
     p_set: set[str],
     where: dict,
-    id_set: set[str] | None,
 ) -> bool:
     if not where:
         return True
+    id_set = where.get("_id_set")
     if id_set is not None and pid not in id_set:
         return False
     if "panels_any" in where and p_set.isdisjoint(where["panels_any"]):
@@ -738,6 +942,12 @@ def _matches_where(
     if where.get("roots_only") and not rec.get("_root"):
         return False
     if where.get("linked_only") and not rec.get("_linked"):
+        return False
+    if where.get("singletons_only") and rec.get("link_component_size") != 1:
+        return False
+    if where.get("family_singletons_only") and rec.get("family_component_size") != 1:
+        return False
+    if "_not" in where and _matches_where(pid, rec, p_set, where["_not"]):
         return False
     return True
 
@@ -959,6 +1169,72 @@ def _apply_cap(
     return ordered, group_labels, dropped
 
 
+def _select_graph_neighbors(
+    candidates: list[str],
+    gn_spec: dict,
+    *,
+    role_members: dict[str, list[str]],
+    selected_order: list[str],
+    graph_topo: dict | None,
+    holds: set[tuple[str, str]],
+    excluded: set[str],
+) -> tuple[list[str], dict[str, float]]:
+    if graph_topo is None:
+        raise ValueError("Role uses 'graph_neighbors' selector, which requires a graph (--panel or --registry)")
+
+    seeds_spec = gn_spec["seeds"]
+    if seeds_spec == "selected":
+        seed_ids = list(selected_order)
+    elif isinstance(seeds_spec, str) and seeds_spec.startswith("role:"):
+        seed_ids = list(role_members[seeds_spec[5:]])
+    else:
+        seed_ids = [s.strip() for s in seeds_spec]
+
+    if not seed_ids:
+        raise ValueError(f"graph_neighbors resolved zero seed IDs for seeds={seeds_spec!r}")
+
+    edges_mode = gn_spec.get("edges", "links")
+    adj = graph_topo["link_adj"] if edges_mode == "links" else graph_topo["family_adj"]
+    missing_seeds = [s for s in seed_ids if s not in adj]
+    if missing_seeds:
+        raise ValueError(f"graph_neighbors seed ID(s) not present in graph: {missing_seeds[:5]}")
+
+    max_hops = gn_spec.get("hops")
+    exclude_held = gn_spec.get("exclude_held", True)
+    cand_set = set(candidates)
+
+    dist: dict[str, int] = {}
+    q: deque[str] = deque()
+    for s in seed_ids:
+        if s not in dist:
+            dist[s] = 0
+            q.append(s)
+
+    while q:
+        u = q.popleft()
+        d = dist[u]
+        if max_hops is not None and d >= max_hops:
+            continue
+        for v in sorted(adj.get(u, ())):
+            if v in dist or v in excluded:
+                continue
+            if exclude_held and (((u, v) if u < v else (v, u)) in holds):
+                continue
+            dist[v] = d + 1
+            q.append(v)
+
+    chosen: list[tuple[int, str]] = []
+    for cid, h in dist.items():
+        if cid not in cand_set:
+            continue
+        if exclude_held and any(((cid, s) if cid < s else (s, cid)) in holds for s in seed_ids):
+            continue
+        chosen.append((h, cid))
+
+    chosen.sort(key=lambda x: (x[0], x[1]))
+    return [cid for _, cid in chosen], {cid: float(h) for h, cid in chosen}
+
+
 def select_members(
     spec: dict,
     universe_ids: list[str],
@@ -968,17 +1244,56 @@ def select_members(
     embedding: dict | None,
     holds: set[tuple[str, str]],
     base_dir: Path | None,
+    graph_topo: dict | None = None,
+    complement_override: bool = False,
+    seen_spec_paths: frozenset[Path] = frozenset(),
 ) -> dict:
-    """Evaluate global exclude + ordered roles and return selected members and stats."""
+    """Evaluate global exclude + ordered roles (and optional complement) and return selected members and stats."""
+    if graph_topo is None:
+        req = _spec_graph_requirement(spec)
+        if req is not None:
+            raise ValueError(
+                f"Cohort spec uses graph-topology selector ({req}), which requires a graph "
+                "(--panel or --registry; use 'graph'/'both' mode or pass --panel/--registry in 'bundle' mode)"
+            )
+
     excluded: set[str] = set()
+    exclude_provenance: list[dict] = []
     ex_spec = spec.get("exclude") or {}
     ex_explicit: set[str] = set()
     if "ids" in ex_spec:
         ex_explicit.update(s.strip() for s in ex_spec["ids"])
     if ex_spec.get("ids_file"):
-        ex_explicit.update(_load_id_list(_resolve_rel(ex_spec["ids_file"], base_dir)))
-    ex_where = ex_spec.get("where") or {}
-    ex_where_ids = _resolve_where_ids(ex_where, base_dir)
+        ex_path = _resolve_rel(ex_spec["ids_file"], base_dir)
+        ex_ids = set(_load_id_list(ex_path))
+        ex_explicit.update(ex_ids)
+        exclude_provenance.append(dict(kind="exclude_ids", name=ex_path.name, count=str(len(ex_ids)), sha256=file_sha256(ex_path), note=str(ex_spec["ids_file"])))
+    for raw_c in ex_spec.get("cohorts") or ():
+        c_path = _resolve_rel(raw_c, base_dir)
+        c_ids, resolved_f, c_sha = _load_cohort_ids(c_path)
+        ex_explicit.update(c_ids)
+        exclude_provenance.append(dict(kind="exclude_cohort", name=resolved_f.name, count=str(len(c_ids)), sha256=c_sha, note=str(raw_c)))
+    for raw_s in ex_spec.get("specs") or ():
+        s_path = _resolve_rel(raw_s, base_dir).resolve()
+        if s_path in seen_spec_paths:
+            raise ValueError(f"Cyclic exclude.specs reference detected: {s_path}")
+        sub_spec, sub_sha, sub_base = load_spec(str(s_path))
+        sub_sel = select_members(
+            sub_spec,
+            universe_ids,
+            attrs,
+            panels_by_id,
+            embedding=embedding,
+            holds=holds,
+            base_dir=sub_base,
+            graph_topo=graph_topo,
+            complement_override=False,
+            seen_spec_paths=seen_spec_paths | {s_path},
+        )
+        ex_explicit.update(sub_sel["selected_set"])
+        exclude_provenance.append(dict(kind="exclude_spec", name=sub_spec["name"], count=str(len(sub_sel["selected_set"])), sha256=sub_sha, note=str(raw_s)))
+
+    ex_where = _compile_where(ex_spec.get("where"), base_dir)
     ex_reserved = bool(ex_spec.get("reserved", False))
 
     for pid in universe_ids:
@@ -986,7 +1301,7 @@ def select_members(
             excluded.add(pid)
         elif ex_reserved and attrs[pid].get("_reserved"):
             excluded.add(pid)
-        elif ex_where and _matches_where(pid, attrs[pid], panels_by_id[pid], ex_where, ex_where_ids):
+        elif ex_where and _matches_where(pid, attrs[pid], panels_by_id[pid], ex_where):
             excluded.add(pid)
 
     eligible_ids = [pid for pid in universe_ids if pid not in excluded]
@@ -1000,15 +1315,15 @@ def select_members(
 
     for r_idx, r_spec in enumerate(spec["roles"]):
         rname = r_spec["role"].strip()
-        where = r_spec.get("where") or {}
-        w_ids = _resolve_where_ids(where, base_dir)
+        where = _compile_where(r_spec.get("where"), base_dir)
 
         matched = [
             pid for pid in eligible_ids
-            if pid not in selected_role and _matches_where(pid, attrs[pid], panels_by_id[pid], where, w_ids)
+            if pid not in selected_role and _matches_where(pid, attrs[pid], panels_by_id[pid], where)
         ]
 
         nb_dists: dict[str, float] = {}
+        rank_dists: dict[str, float] = {}
         if r_spec.get("neighbors") is not None:
             matched, nb_dists = _select_neighbors(
                 matched,
@@ -1019,20 +1334,31 @@ def select_members(
                 holds=holds,
                 base_dir=base_dir,
             )
+            rank_dists = nb_dists
+        elif r_spec.get("graph_neighbors") is not None:
+            matched, rank_dists = _select_graph_neighbors(
+                matched,
+                r_spec["graph_neighbors"],
+                role_members=role_members,
+                selected_order=selected_order,
+                graph_topo=graph_topo,
+                holds=holds,
+                excluded=excluded,
+            )
 
         cap_dropped = 0
         cap_groups: dict[str, str] = {}
         if r_spec.get("cap") is not None:
-            matched, cap_groups, cap_dropped = _apply_cap(matched, r_spec["cap"], attrs, nb_dists)
+            matched, cap_groups, cap_dropped = _apply_cap(matched, r_spec["cap"], attrs, rank_dists)
 
-        if r_spec.get("order_by") is not None or nb_dists:
+        if r_spec.get("order_by") is not None or rank_dists:
             matched = _rank_candidates(
                 matched,
                 attrs,
                 order_by=r_spec.get("order_by"),
                 descending=r_spec.get("descending"),
                 seed=r_spec.get("seed", 2026),
-                nb_dists=nb_dists,
+                nb_dists=rank_dists,
             )
 
         limit_dropped = 0
@@ -1058,6 +1384,28 @@ def select_members(
             limit_dropped=limit_dropped,
         ))
 
+    do_complement = bool(spec.get("complement", False) or complement_override)
+    base_selected_count = len(selected_order)
+    if do_complement:
+        base_set = set(selected_order)
+        comp_order = [pid for pid in eligible_ids if pid not in base_set]
+        if not comp_order:
+            raise ValueError("Complement of cohort specification selected zero individuals")
+        return dict(
+            selected_order=comp_order,
+            selected_set=set(comp_order),
+            selected_role={pid: "complement" for pid in comp_order},
+            selected_rule={pid: 0 for pid in comp_order},
+            selected_dist={},
+            selected_cap_group={},
+            role_stats=[dict(role="complement", rule_index=0, selected=len(comp_order), cap_dropped=0, limit_dropped=0)],
+            excluded_count=len(excluded),
+            universe_count=len(universe_ids),
+            complement=True,
+            base_selected_count=base_selected_count,
+            exclude_provenance=exclude_provenance,
+        )
+
     if not selected_order:
         raise ValueError("Cohort specification selected zero individuals")
 
@@ -1071,6 +1419,9 @@ def select_members(
         role_stats=role_stats,
         excluded_count=len(excluded),
         universe_count=len(universe_ids),
+        complement=False,
+        base_selected_count=base_selected_count,
+        exclude_provenance=exclude_provenance,
     )
 
 
@@ -1564,13 +1915,23 @@ def run_cohort(args: argparse.Namespace) -> int:
     reg_dir = None
     sources_map = _parse_lineage_sources(getattr(args, "lineage_source", None))
 
+    if getattr(args, "complement", False) and not spec.get("complement", False):
+        spec = dict(spec, complement=True)
+        spec_sha = digest_obj(spec)
+
     if mode in ("graph", "both"):
         panel_p, ped_p, lin_p, proj_p, reg_dir = _resolve_graph_inputs(args)
         graph = load_panel_jsonl(panel_p)
         if ped_p is not None:
             ped_records, births, holds = load_pedigrees_jsonl(ped_p, graph["digest"])
-    elif getattr(args, "pedigrees", None) is not None:
-        ped_records, births, holds = load_pedigrees_jsonl(args.pedigrees, None)
+    else:
+        if getattr(args, "registry", None) is not None or getattr(args, "panel", None) is not None:
+            panel_p, ped_p, _, _, reg_dir = _resolve_graph_inputs(args)
+            graph = load_panel_jsonl(panel_p)
+            if ped_p is not None:
+                ped_records, births, holds = load_pedigrees_jsonl(ped_p, graph["digest"])
+        elif getattr(args, "pedigrees", None) is not None:
+            ped_records, births, holds = load_pedigrees_jsonl(args.pedigrees, None)
 
     mem_p: Path | None = getattr(args, "membership", None)
     if mem_p is None and reg_dir is not None and (reg_dir / "membership.tsv").is_file():
@@ -1583,8 +1944,10 @@ def run_cohort(args: argparse.Namespace) -> int:
         expected_snp = bundle["digests"]["markers.snp"] if bundle is not None else None
         emb = load_embedding_npz(args.embedding, expected_snp_sha256=expected_snp)
 
+    graph_topo = build_graph_topology(graph, ped_records, holds)
     sync = getattr(args, "sync", "strict") if mode == "both" else "independent"
     universe_ids, attrs, panels_by_id = build_universe(
+        mode=mode,
         bundle=bundle,
         graph=graph,
         sync=sync,
@@ -1592,8 +1955,10 @@ def run_cohort(args: argparse.Namespace) -> int:
         extra_meta=extra_meta,
         births=births,
         embedding=emb,
+        graph_topo=graph_topo,
     )
 
+    root_spec_paths = frozenset({Path(args.spec).resolve()}) if args.spec != "-" else frozenset()
     sel = select_members(
         spec,
         universe_ids,
@@ -1602,6 +1967,9 @@ def run_cohort(args: argparse.Namespace) -> int:
         embedding=emb,
         holds=holds,
         base_dir=base_dir,
+        graph_topo=graph_topo,
+        complement_override=bool(getattr(args, "complement", False)),
+        seen_spec_paths=root_spec_paths,
     )
 
     if mode == "both" and sync == "strict":
@@ -1616,16 +1984,18 @@ def run_cohort(args: argparse.Namespace) -> int:
             )
 
     args.out.mkdir(parents=True, exist_ok=True)
+    comp_note = f" complement=1 base_selected={sel['base_selected_count']}" if sel["complement"] else ""
     manifest: list[dict] = [
-        dict(kind="spec", name=spec["name"], count=str(len(spec["roles"])), sha256=spec_sha, note=f"mode={mode} sync={sync}"),
+        dict(kind="spec", name=spec["name"], count=str(len(spec["roles"])), sha256=spec_sha, note=f"mode={mode} sync={sync}{comp_note}"),
         dict(
             kind="summary",
             name="selection",
             count=str(len(sel["selected_order"])),
             sha256="",
-            note=f"universe={sel['universe_count']} excluded={sel['excluded_count']}",
+            note=f"universe={sel['universe_count']} excluded={sel['excluded_count']}{comp_note}",
         ),
     ]
+    manifest.extend(sel["exclude_provenance"])
     for st in sel["role_stats"]:
         manifest.append(
             dict(
@@ -1661,6 +2031,7 @@ def run_cohort(args: argparse.Namespace) -> int:
                 note=f"links={len(graph['links'])} union={int(graph['is_union'])}",
             )
         )
+    if graph is not None and mode in ("graph", "both"):
         manifest.extend(
             write_graph_outputs(
                 graph=graph,
@@ -1725,6 +2096,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     def _add_common(p: argparse.ArgumentParser) -> None:
         p.add_argument("--spec", required=True, help="Path to cohort_schema: 1 JSON spec (or '-' for stdin)")
+        p.add_argument("--complement", action="store_true",
+                       help="Select the complement of the spec's roles within the non-excluded universe")
         p.add_argument("--metadata", type=Path, help="Optional extra metadata TSV keyed by genetic_id/id")
         p.add_argument("--membership", type=Path, help="Optional genetic-networks membership.tsv for panel filters")
         p.add_argument("--embedding", type=Path, help="Optional prescreen_global.py embedding.npz for neighbors selectors")
@@ -1744,7 +2117,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_b = sub.add_parser("bundle", help="Select a cohort from a packed Adaptive Kinship genotype bundle")
     p_b.add_argument("--bundle", type=Path, required=True, help="Input packed bundle directory")
-    p_b.add_argument("--pedigrees", type=Path, help="Optional pedigrees.jsonl for hold exclusion and birth intervals")
+    p_b.add_argument("--registry", type=Path, help="Optional genetic-networks release directory for graph-topology/panel filtering only")
+    p_b.add_argument("--panel", type=Path, help="Optional schema: 1 panel.jsonl for graph-topology filtering only")
+    p_b.add_argument("--pedigrees", type=Path, help="Optional pedigrees.jsonl for hold exclusion, family components, and birth intervals")
     _add_common(p_b)
 
     p_g = sub.add_parser("graph", help="Select a standalone schema: 1 cohort from a panel or merged registry")
