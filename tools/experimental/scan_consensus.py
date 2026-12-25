@@ -703,6 +703,54 @@ def build_consensus_template(g_mem: np.ndarray) -> tuple[np.ndarray, np.ndarray,
     return allele, called_all, conflict
 
 
+def eval_template_stats(
+    raw_mat: np.ndarray,
+    forced_allele: np.ndarray,
+    f_match: np.ndarray,
+    tv_m: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Compute vectorized sufficient statistics (n, s, base, var) for all SNPs and transversions."""
+    called = raw_mat < 3
+    called_f = called.astype(np.float64)
+    n = called.sum(axis=1)
+    same = np.where(raw_mat == 1, 0.5, (raw_mat == forced_allele[None, :]).astype(np.float64))
+    s_all = (same * called_f).sum(axis=1)
+    base_all = called_f @ f_match
+    var_all = called_f @ (f_match * (1.0 - f_match))
+
+    tv_mask = called & tv_m[None, :]
+    tv_f = tv_mask.astype(np.float64)
+    tv_n = tv_mask.sum(axis=1)
+    s_tv = (same * tv_f).sum(axis=1)
+    base_tv = tv_f @ f_match
+    var_tv = tv_f @ (f_match * (1.0 - f_match))
+    return n, s_all, base_all, var_all, tv_n, s_tv, base_tv, var_tv
+
+
+def _scores_from_stats(
+    n: np.ndarray,
+    s_all: np.ndarray,
+    base_all: np.ndarray,
+    var_all: np.ndarray,
+    tv_n: np.ndarray,
+    s_tv: np.ndarray,
+    base_tv: np.ndarray,
+    var_tv: np.ndarray,
+    *,
+    min_n: int,
+    min_tv: int,
+    min_z: float,
+    min_ztv: float,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    z = np.where(var_all > 1e-12, (s_all - base_all) / np.sqrt(np.maximum(1e-12, var_all)), 0.0)
+    z_tv = np.where(var_tv > 1e-12, (s_tv - base_tv) / np.sqrt(np.maximum(1e-12, var_tv)), 0.0)
+    enough = n >= min_n
+    screen = enough & (z >= min_z)
+    ztv_ok = (z_tv > 0.0) if min_ztv == 0.0 else (z_tv >= min_ztv)
+    replicate = screen & (tv_n >= min_tv) & ztv_ok
+    return n, z, tv_n, z_tv, enough, screen, replicate
+
+
 def eval_template_scores(
     raw_mat: np.ndarray,
     forced_allele: np.ndarray,
@@ -715,29 +763,8 @@ def eval_template_scores(
     min_ztv: float,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Vectorized standardized excess-agreement scoring on forced template sites."""
-    called = raw_mat < 3
-    n = called.sum(axis=1)
-    tv_mask = called & tv_m[None, :]
-    tv_n = tv_mask.sum(axis=1)
-    same = np.where(raw_mat == 1, 0.5, (raw_mat == forced_allele[None, :]).astype(np.float64))
-
-    base = called @ f_match
-    var = called @ (f_match * (1.0 - f_match))
-    z = np.where(var > 1e-12, ((same * called).sum(axis=1) - base) / np.sqrt(np.maximum(1e-12, var)), 0.0)
-
-    tv_base = tv_mask @ f_match
-    tv_var = tv_mask @ (f_match * (1.0 - f_match))
-    z_tv = np.where(
-        tv_var > 1e-12,
-        ((same * tv_mask).sum(axis=1) - tv_base) / np.sqrt(np.maximum(1e-12, tv_var)),
-        0.0,
-    )
-
-    enough = n >= min_n
-    screen = enough & (z >= min_z)
-    ztv_ok = (z_tv > 0.0) if min_ztv == 0.0 else (z_tv >= min_ztv)
-    replicate = screen & (tv_n >= min_tv) & ztv_ok
-    return n, z, tv_n, z_tv, enough, screen, replicate
+    stats = eval_template_stats(raw_mat, forced_allele, f_match, tv_m)
+    return _scores_from_stats(*stats, min_n=min_n, min_tv=min_tv, min_z=min_z, min_ztv=min_ztv)
 
 
 def oh_audit_pair(
@@ -1065,6 +1092,26 @@ def run_scan(args: argparse.Namespace) -> int:
     hit_rows: list[dict] = []
     spec_rows: list[dict] = []
 
+    # Cache a single chromosome's sliced byte slab of packed_mat at a time to avoid striding full RAM per locus
+    cur_chr_cache: tuple[int, int, np.ndarray] | None = None
+
+    def get_chr_slab(ch_num: int, m_idx_chr: np.ndarray) -> tuple[int, np.ndarray]:
+        nonlocal cur_chr_cache
+        if cur_chr_cache is not None and cur_chr_cache[0] == ch_num:
+            return cur_chr_cache[1], cur_chr_cache[2]
+        b_lo = int(m_idx_chr.min()) >> 2
+        b_hi = (int(m_idx_chr.max()) >> 2) + 1
+        slab = np.ascontiguousarray(target_bundle.packed_mat[target_bundle.keep_idx, b_lo:b_hi])
+        cur_chr_cache = (ch_num, b_lo, slab)
+        return b_lo, slab
+
+    def unpack_chr_loci(b_lo: int, slab: np.ndarray, marker_idx: np.ndarray, row_pos: np.ndarray | None = None) -> np.ndarray:
+        byte_idx = (marker_idx >> 2) - b_lo
+        shift = ((3 - (marker_idx & 3)) * 2).astype(np.uint8)
+        if row_pos is None:
+            return ((slab[:, byte_idx] >> shift[None, :]) & 3).astype(np.uint8)
+        return ((slab[row_pos[:, None], byte_idx[None, :]] >> shift[None, :]) & 3).astype(np.uint8)
+
     for loc in loci:
         ch = loc.chrom
         cdata = dip_by_chr[ch]
@@ -1148,35 +1195,38 @@ def run_scan(args: argparse.Namespace) -> int:
         d_tv = tv_al[d_sub]
         h_tv = tv_al[h_sub]
 
+        b_lo_chr, chr_slab = get_chr_slab(ch, m_idx_al)
         raw_d = apply_target_het_policy(
-            unpack_subset(target_bundle.packed_mat, target_bundle.keep_idx, m_idx_al[d_sub]),
+            unpack_chr_loci(b_lo_chr, chr_slab, m_idx_al[d_sub]),
             args.target_het_policy,
             rng,
         )
         raw_h = apply_target_het_policy(
-            unpack_subset(target_bundle.packed_mat, target_bundle.keep_idx, m_idx_al[h_sub]),
+            unpack_chr_loci(b_lo_chr, chr_slab, m_idx_al[h_sub]),
             args.target_het_policy,
             rng,
         )
 
-        dn, dz, dtv, dztv, _, d_scr, d_rep = eval_template_scores(
-            raw_d, d_all, d_f, d_tv,
+        d_stats = eval_template_stats(raw_d, d_all, d_f, d_tv)
+        h_stats = eval_template_stats(raw_h, h_all, h_f, h_tv)
+        dn, dz, dtv, dztv, _, d_scr, d_rep = _scores_from_stats(
+            *d_stats,
             min_n=args.min_n_half, min_tv=args.min_tv_half,
             min_z=args.min_z_half, min_ztv=args.min_ztv_half,
         )
-        hn, hz, htv, hztv, _, h_scr, h_rep = eval_template_scores(
-            raw_h, h_all, h_f, h_tv,
+        hn, hz, htv, hztv, _, h_scr, h_rep = _scores_from_stats(
+            *h_stats,
             min_n=args.min_n_half, min_tv=args.min_tv_half,
             min_z=args.min_z_half, min_ztv=args.min_ztv_half,
         )
 
-        # Full-locus forced template scores across ALL profiles for whole-collection specificity ranks
+        # Combine disjoint-half sufficient statistics for full-locus specificity ranks (exact, zero extra alloc)
         full_all = np.concatenate([d_all, h_all])
         full_f = np.concatenate([d_f, h_f])
         full_tv = np.concatenate([d_tv, h_tv])
-        full_raw = np.concatenate([raw_d, raw_h], axis=1)
-        fn_all, fz_all, ftv_all, fztv_all, _, _, _ = eval_template_scores(
-            full_raw, full_all, full_f, full_tv,
+        full_stats = tuple(ds + hs for ds, hs in zip(d_stats, h_stats))
+        fn_all, fz_all, ftv_all, fztv_all, _, _, _ = _scores_from_stats(
+            *full_stats,
             min_n=args.min_spec_n, min_tv=args.min_spec_tv,
             min_z=0.0, min_ztv=0.0,
         )
@@ -1267,61 +1317,67 @@ def run_scan(args: argparse.Namespace) -> int:
             role_lbl = "control" if is_ctrl else "candidate"
             dir_lbl, delta_str = direction_for(ti)
 
-            # Unpack full aligned chromosome for this target once
+            # Unpack full aligned chromosome for this target once from cached chromosome slab
             targ_raw_chr = apply_target_het_policy(
-                unpack_subset(
-                    target_bundle.packed_mat,
-                    np.array([target_bundle.keep_idx[ti]], dtype=np.int32),
-                    m_idx_al,
-                ),
+                unpack_chr_loci(b_lo_chr, chr_slab, m_idx_al, np.array([ti], dtype=np.int32)),
                 args.target_het_policy,
                 rng,
             )[0]
 
-            # 1. Per-carrier OH audit + 2-state IBD1 HMM span
-            carrier_ohs: list[dict] = []
-            min_hmm_all_cm = float("inf")
-            min_hmm_tv_cm = float("inf")
-            min_hmm_all_gain = float("inf")
-            min_hmm_tv_gain = float("inf")
-
-            for m_row in mem_rows.tolist():
-                c_gt = cdata.gt_a1[m_row]
-                carrier_ohs.append(
-                    oh_audit_pair(
-                        c_gt, targ_raw_chr, bp_al, tv_al,
-                        loc.start_bp, loc.end_bp,
-                        pad_bp=args.oh_pad_bp,
-                        min_hom=args.min_oh_hom,
-                        min_tv_hom=args.min_oh_tv,
-                    )
+            # 1. Per-carrier OH audit first (fast vectorized NumPy); gate per-carrier HMM on OH eligibility
+            carrier_ohs: list[dict] = [
+                oh_audit_pair(
+                    cdata.gt_a1[m_row], targ_raw_chr, bp_al, tv_al,
+                    loc.start_bp, loc.end_bp,
+                    pad_bp=args.oh_pad_bp,
+                    min_hom=args.min_oh_hom,
+                    min_tv_hom=args.min_oh_tv,
                 )
-                hom_fl = flank_mask & ((c_gt == 0) | (c_gt == 2)) & ((targ_raw_chr == 0) | (targ_raw_chr == 2))
-                a_bin = (c_gt[hom_fl] == 2).astype(np.float64)
-                y_bin = (targ_raw_chr[hom_fl] == 2).astype(np.float64)
-                q_u = q_al[hom_fl]
-                cm_u = cm_al[hom_fl]
-                tv_u = tv_al[hom_fl]
-                mis_u = np.abs(a_bin - y_bin)
-                e0_u = np.where(a_bin == 1.0, 1.0 - q_u, q_u)
-
-                g_all, _, sp_all = hmm_span(
-                    cm_u, mis_u, e0_u, loc.start_cm, loc.end_cm, ibd1_scale=args.hmm_ibd1_scale
-                )
-                g_tv, _, sp_tv = hmm_span(
-                    cm_u[tv_u], mis_u[tv_u], e0_u[tv_u], loc.start_cm, loc.end_cm, ibd1_scale=args.hmm_ibd1_scale
-                )
-                min_hmm_all_cm = min(min_hmm_all_cm, sp_all)
-                min_hmm_tv_cm = min(min_hmm_tv_cm, sp_tv)
-                min_hmm_all_gain = min(min_hmm_all_gain, g_all)
-                min_hmm_tv_gain = min(min_hmm_tv_gain, g_tv)
-
+                for m_row in mem_rows.tolist()
+            ]
             best_oh = min(carrier_ohs, key=lambda x: (x["oh_ratio_tv"], x["oh_ratio_all"]))
             worst_oh_all = max(x["oh_ratio_all"] for x in carrier_ohs)
             worst_oh_tv = max(x["oh_ratio_tv"] for x in carrier_ohs)
 
+            run_hmm = args.hmm_all_hits or (
+                loc.length_cm >= args.min_locus_cm
+                and worst_oh_all < args.max_worst_oh
+                and worst_oh_tv < args.max_worst_oh
+            )
+            if run_hmm:
+                min_hmm_all_cm = float("inf")
+                min_hmm_tv_cm = float("inf")
+                min_hmm_all_gain = float("inf")
+                min_hmm_tv_gain = float("inf")
+                for m_row in mem_rows.tolist():
+                    c_gt = cdata.gt_a1[m_row]
+                    hom_fl = flank_mask & ((c_gt == 0) | (c_gt == 2)) & ((targ_raw_chr == 0) | (targ_raw_chr == 2))
+                    a_bin = (c_gt[hom_fl] == 2).astype(np.float64)
+                    y_bin = (targ_raw_chr[hom_fl] == 2).astype(np.float64)
+                    q_u = q_al[hom_fl]
+                    cm_u = cm_al[hom_fl]
+                    tv_u = tv_al[hom_fl]
+                    mis_u = np.abs(a_bin - y_bin)
+                    e0_u = np.where(a_bin == 1.0, 1.0 - q_u, q_u)
+
+                    g_all, _, sp_all = hmm_span(
+                        cm_u, mis_u, e0_u, loc.start_cm, loc.end_cm, ibd1_scale=args.hmm_ibd1_scale
+                    )
+                    g_tv, _, sp_tv = hmm_span(
+                        cm_u[tv_u], mis_u[tv_u], e0_u[tv_u], loc.start_cm, loc.end_cm, ibd1_scale=args.hmm_ibd1_scale
+                    )
+                    min_hmm_all_cm = min(min_hmm_all_cm, sp_all)
+                    min_hmm_tv_cm = min(min_hmm_tv_cm, sp_tv)
+                    min_hmm_all_gain = min(min_hmm_all_gain, g_all)
+                    min_hmm_tv_gain = min(min_hmm_tv_gain, g_tv)
+            else:
+                min_hmm_all_cm = 0.0
+                min_hmm_tv_cm = 0.0
+                min_hmm_all_gain = 0.0
+                min_hmm_tv_gain = 0.0
+
             # 2. Full-locus consensus mismatch rates on homozygous target calls
-            c_raw = full_raw[ti]
+            c_raw = np.concatenate([raw_d[ti], raw_h[ti]])
             c_vld = (c_raw == 0) | (c_raw == 2)
             c_mis = c_vld & (c_raw != full_all)
             c_n = int(c_vld.sum())
@@ -1446,7 +1502,7 @@ def run_scan(args: argparse.Namespace) -> int:
         if args.top_specificity > 0 and (hit_indices or args.specificity_all_loci):
             hit_set = set(hit_indices)
             for rk, i_p in enumerate(spec_order[: args.top_specificity], 1):
-                c_raw_s = full_raw[i_p]
+                c_raw_s = np.concatenate([raw_d[i_p], raw_h[i_p]])
                 c_vld_s = (c_raw_s == 0) | (c_raw_s == 2)
                 c_mis_s = c_vld_s & (c_raw_s != full_all)
                 n_s = int(c_vld_s.sum())
@@ -1683,6 +1739,11 @@ def build_parser() -> argparse.ArgumentParser:
     thr.add_argument("--min-hmm-tv-cm", type=float, default=2.5, help="Min TV HMM span floor in cM (default: 2.5)")
     thr.add_argument("--min-hmm-frac", type=float, default=0.70, help="Min fraction of locus length covered by all-SNP HMM (default: 0.70)")
     thr.add_argument("--min-hmm-tv-gain", type=float, default=1.0, help="Min TV HMM log-likelihood gain (default: 1.0)")
+    thr.add_argument(
+        "--hmm-all-hits",
+        action="store_true",
+        help="Run per-carrier 2-state HMM even on hits exceeding --max-worst-oh (slower)",
+    )
     thr.add_argument("--min-spec-n", type=int, default=50, help="Min full-locus sites for whole-collection specificity ranking (default: 50)")
     thr.add_argument("--min-spec-tv", type=int, default=10, help="Min full-locus TV sites for whole-collection specificity ranking (default: 10)")
     thr.add_argument("--top-specificity", type=int, default=15, help="Top-K non-member profiles to write per locus in specificity.tsv (default: 15)")
