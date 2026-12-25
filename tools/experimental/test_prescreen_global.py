@@ -273,6 +273,189 @@ class PrescreenGlobalTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pg.main(["--bundle", str(bundle), "--out", str(nonempty)])
 
+    def test_reference_basis_projection_resists_mega_pedigree_absorption(self):
+        """Fitting OOF-SVD on an isolated reference basis keeps mega-pedigree relatives and
+        bipartite orphan attachments from being absorbed into low-rank SVD axes."""
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rng = np.random.default_rng(2026)
+            m_chr = 180
+            m_total = 22 * m_chr
+            snp_lines = []
+            base = rng.uniform(0.20, 0.80, size=m_total)
+            pops = [np.clip(base + rng.normal(0, 0.14, size=m_total), 0.05, 0.95) for _ in range(3)]
+            idx = 0
+            for c in range(1, 23):
+                for k in range(m_chr):
+                    bp = 100_000 + k * 50_000
+                    if c == 6 and 25_000_000 <= bp <= 35_000_000:
+                        bp += 15_000_000
+                    if c == 8 and 7_000_000 <= bp <= 13_000_000:
+                        bp += 10_000_000
+                    a1, a2 = ("A", "C") if (k % 3 == 0) else ("C", "T")
+                    snp_lines.append(f"rs{c}_{k}\t{c}\t{(k + 1) * 0.008:.6f}\t{bp}\t{a1}\t{a2}\n")
+                    idx += 1
+
+            bundle = root / "bundle"
+            bundle.mkdir()
+            snp_p = bundle / "markers.snp"
+            snp_p.write_text("".join(snp_lines), encoding="utf-8")
+            snp_sha = sha256(snp_p.read_bytes()).hexdigest()
+
+            def sample_dip(af):
+                return (rng.random(m_total) < af).astype(np.uint8), (rng.random(m_total) < af).astype(np.uint8)
+
+            def phap(h0, h1):
+                alleles = np.where(rng.integers(0, 2, size=m_total) == 0, h0, h1)
+                return np.where(alleles == 1, 2, 0).astype(np.uint8)
+
+            def make_child(pA, pB):
+                c0 = np.empty(m_total, dtype=np.uint8)
+                c1 = np.empty(m_total, dtype=np.uint8)
+                for c in range(22):
+                    lo, hi = c * m_chr, (c + 1) * m_chr
+                    xo0, s0 = int(rng.integers(lo, hi)), int(rng.integers(0, 2))
+                    c0[lo:xo0], c0[xo0:hi] = pA[s0][lo:xo0], pA[1 - s0][xo0:hi]
+                    xo1, s1 = int(rng.integers(lo, hi)), int(rng.integers(0, 2))
+                    c1[lo:xo1], c1[xo1:hi] = pB[s1][lo:xo1], pB[1 - s1][xo1:hi]
+                return c0, c1
+
+            # 30 isolated unrelated per pop (90 total), plus a 24-person pop0 mega-pedigree in 'connected'
+            fA, fB = sample_dip(pops[0]), sample_dip(pops[0])
+            kids = [make_child(fA, fB) for _ in range(8)]
+            gkids = [make_child(kids[i % 8], sample_dip(pops[0])) for i in range(14)]
+            # One isolated individual (ISO_0_00) is a 2nd-deg grandchild of fA
+            orphan_grandkid = make_child(make_child(fA, sample_dip(pops[0])), sample_dip(pops[0]))
+            # One unrelated pop2 person also placed in 'connected' to check spectral coordinate alignment
+            conn_pop2_unrel = sample_dip(pops[2])
+
+            rows = []
+            G_list = []
+            for p in range(3):
+                for j in range(30):
+                    dip = orphan_grandkid if (p == 0 and j == 0) else sample_dip(pops[p])
+                    gid = f"ISO_{p}_{j:02d}"
+                    rows.append(dict(genetic_id=gid, master_id=gid, role="PRIMARY", cohort_role="isolated", pop=f"pop{p}"))
+                    G_list.append(phap(*dip))
+
+            conn_dips = [fA, fB] + kids + gkids
+            for j, dip in enumerate(conn_dips):
+                gid = f"FAM_{j:02d}"
+                rows.append(dict(genetic_id=gid, master_id=gid, role="PRIMARY", cohort_role="connected", pop="pop0"))
+                G_list.append(phap(*dip))
+            rows.append(dict(genetic_id="CONN_P2", master_id="CONN_P2", role="PRIMARY", cohort_role="connected", pop="pop2"))
+            G_list.append(phap(*conn_pop2_unrel))
+
+            packed = _pack_dosages(np.vstack(G_list))
+            np.savez_compressed(
+                bundle / "panel.npz",
+                genetic_id=np.asarray([r["genetic_id"] for r in rows], dtype=str),
+                packed_mat=packed,
+                snp_sha256=np.asarray(snp_sha),
+            )
+            with (bundle / "panel.tsv").open("w", encoding="utf-8", newline="") as f:
+                w = csv.DictWriter(
+                    f, fieldnames=["genetic_id", "master_id", "role", "cohort_role", "pop"],
+                    delimiter="\t", lineterminator="\n",
+                )
+                w.writeheader()
+                w.writerows(rows)
+
+            # 1. Naive full-matrix SVD at rank=8 lets the 24-person pedigree absorb itself
+            out_full = root / "full"
+            pg.main([
+                "--bundle", str(bundle), "--out", str(out_full),
+                "--rank", "8", "--min-ov-all", "2000", "--min-ov-tv", "500",
+                "--all-pairs",
+            ])
+            full_map = {(r["a"], r["b"]): r for r in _read_tsv(out_full / "prescreen_leads.tsv")}
+
+            # 2. Reference-basis SVD on cohort_role=isolated projects 'connected' cleanly out-of-sample
+            out_ref = root / "ref"
+            pg.main([
+                "--bundle", str(bundle), "--out", str(out_ref),
+                "--basis-col", "cohort_role=isolated",
+                "--group-col", "cohort_role",
+                "--rank", "8", "--min-ov-all", "2000", "--min-ov-tv", "500",
+                "--all-pairs",
+            ])
+            ref_map = {(r["a"], r["b"]): r for r in _read_tsv(out_ref / "prescreen_leads.tsv")}
+            ref_manifest = {r["key"]: r["value"] for r in _read_tsv(out_ref / "prescreen_manifest.tsv")}
+            self.assertEqual(ref_manifest["basis_mode"], "reference_projection")
+            self.assertEqual(ref_manifest["basis_profiles"], "90")
+
+            # Inside connected pedigree (parent-child FAM_00 x FAM_02): full absorbs it (>0.92), ref keeps ~0.75
+            pc_key = ("FAM_00", "FAM_02")
+            self.assertGreater(float(full_map[pc_key]["r_all"]), 0.92)
+            self.assertLess(float(ref_map[pc_key]["r_all"]), 0.80)
+            self.assertGreater(float(ref_map[pc_key]["z_all"]), float(full_map[pc_key]["z_all"]) + 5.0)
+
+            # Bipartite orphan attachment (FAM_00 x ISO_0_00): ref recovers cleaner ratio and higher Z
+            bip_key = ("FAM_00", "ISO_0_00")
+            self.assertLess(float(ref_map[bip_key]["r_all"]), float(full_map[bip_key]["r_all"]) - 0.02)
+            self.assertGreater(float(ref_map[bip_key]["z_all"]), float(full_map[bip_key]["z_all"]) + 1.5)
+
+            # Projected embedding places CONN_P2 closest to pop2 isolated peers (not pop0/pop1)
+            with np.load(out_ref / "embedding.npz", allow_pickle=False) as z:
+                self.assertEqual(int(z["basis_profiles"]), 90)
+                emb = z["embedding"]
+                gids = list(z["genetic_id"])
+                ci = gids.index("CONN_P2")
+                iso_idx = [i for i, g in enumerate(gids) if g.startswith("ISO_")]
+                dists = np.linalg.norm(emb[iso_idx] - emb[ci], axis=1)
+                nearest5 = [gids[iso_idx[k]] for k in np.argsort(dists)[:5]]
+                self.assertTrue(all(g.startswith("ISO_2_") for g in nearest5), nearest5)
+
+            # 3. --basis-ids accepts a TSV (like select_cohort.py cohort_members.tsv) and matches --basis-col exactly
+            basis_tsv = root / "basis_members.tsv"
+            with basis_tsv.open("w", encoding="utf-8", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=["genetic_id", "cohort_role"], delimiter="\t", lineterminator="\n")
+                w.writeheader()
+                for r in rows:
+                    if r["cohort_role"] == "isolated":
+                        w.writerow(dict(genetic_id=r["genetic_id"], cohort_role=r["cohort_role"]))
+            out_ids = root / "ref_ids"
+            pg.main([
+                "--bundle", str(bundle), "--out", str(out_ids),
+                "--basis-ids", str(basis_tsv),
+                "--group-col", "cohort_role", "--cross-group-only",
+                "--rank", "8", "--min-ov-all", "2000", "--min-ov-tv", "500",
+                "--min-z", "4.0", "--min-z-tv", "2.0", "--max-ratio", "0.95",
+            ])
+            bipartite_leads = {(r["a"], r["b"]): r for r in _read_tsv(out_ids / "prescreen_leads.tsv")}
+            self.assertIn(bip_key, bipartite_leads)
+            self.assertTrue(all(r["group_a"] != r["group_b"] for r in bipartite_leads.values()))
+            self.assertEqual(bipartite_leads[bip_key]["r_all"], ref_map[bip_key]["r_all"])
+
+            # 4. Repeated --basis-col (OR within column, AND across columns) works cleanly
+            out_multi = root / "ref_multi"
+            pg.main([
+                "--bundle", str(bundle), "--out", str(out_multi),
+                "--basis-col", "pop=pop0", "--basis-col", "pop=pop1",
+                "--basis-col", "cohort_role=isolated",
+                "--rank", "6", "--min-ov-all", "2000", "--min-ov-tv", "500",
+            ])
+            multi_manifest = {r["key"]: r["value"] for r in _read_tsv(out_multi / "prescreen_manifest.tsv")}
+            self.assertEqual(multi_manifest["basis_mode"], "reference_projection")
+            self.assertEqual(multi_manifest["basis_profiles"], "60")
+
+            # Fail-closed validation checks
+            with self.assertRaises(ValueError):
+                pg.main([
+                    "--bundle", str(bundle), "--out", str(root / "bad1"),
+                    "--basis-col", "cohort_role=isolated", "--basis-ids", str(basis_tsv),
+                ])
+            with self.assertRaises(ValueError):
+                pg.main([
+                    "--bundle", str(bundle), "--out", str(root / "bad2"),
+                    "--basis-col", "cohort_role=isolated", "--identity-only",
+                ])
+            with self.assertRaises(ValueError):
+                pg.main([
+                    "--bundle", str(bundle), "--out", str(root / "bad3"),
+                    "--basis-col", "missing_col=isolated",
+                ])
+
 
 if __name__ == "__main__":
     unittest.main()

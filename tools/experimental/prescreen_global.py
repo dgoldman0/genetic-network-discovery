@@ -16,15 +16,20 @@ with zero archive-specific metadata or geographic assumptions:
   3. Three-fold out-of-fold randomized low-rank symmetric SVD mismatch model
      with MAD z-score calibration (all SNPs and transversions) and an N x rank
      ancestry embedding (embedding.npz) reusable by stage2_validate.py.
+     Supports optional reference-basis Nyström projection (--basis-col /
+     --basis-ids) so dense connected pedigrees can be projected out-of-sample
+     onto a kin-free ancestry basis without distorting SVD axes or embeddings.
 
 Requires only Python 3.10+ and NumPy. Emits read-only review tables only.
 """
 from __future__ import annotations
 
 import argparse
+from collections import defaultdict
 import csv
 from dataclasses import dataclass
 from hashlib import sha256
+import math
 from pathlib import Path
 from time import monotonic
 
@@ -197,16 +202,37 @@ def load_packed_bundle(
     return rows, smap, G, digests, n_het_profiles
 
 
-def rand_sym_lowrank(M: np.ndarray, k: int, n_iter: int = 3, seed: int = 42) -> np.ndarray:
-    """Rank-k symmetric truncated eigendecomposition via randomized subspace iteration."""
+def load_id_file(path: Path) -> list[str]:
+    """Load genetic_ids from either a newline-delimited list or a TSV with genetic_id/id/person."""
+    if not path.is_file():
+        raise FileNotFoundError(f"ID list file not found: {path}")
+    lines = [ln.strip() for ln in path.read_text(encoding="utf-8").splitlines()]
+    nonempty = [ln for ln in lines if ln and not ln.startswith("#")]
+    if not nonempty:
+        return []
+    if "\t" in nonempty[0]:
+        with path.open(encoding="utf-8", newline="") as f:
+            rd = csv.DictReader(f, delimiter="\t")
+            if not rd.fieldnames:
+                return []
+            id_col = next((c for c in ("genetic_id", "id", "person") if c in rd.fieldnames), rd.fieldnames[0])
+            out: list[str] = []
+            for r in rd:
+                v = (r.get(id_col) or "").strip()
+                if v:
+                    out.append(v)
+            return out
+    return [ln.split()[0] for ln in nonempty]
+
+
+def rand_sym_eig(M: np.ndarray, k: int, n_iter: int = 3, seed: int = 42) -> tuple[np.ndarray, np.ndarray]:
+    """Return (U, vals) for rank-k symmetric truncated eigendecomposition sorted by |val| desc."""
     n = M.shape[0]
     k_eff = min(k, max(1, n - 1))
     if n <= k_eff + 16:
         vals, vecs = np.linalg.eigh(0.5 * (M + M.T))
         idx = np.argsort(np.abs(vals))[::-1][:k_eff]
-        U = vecs[:, idx].astype(np.float32)
-        w = vals[idx].astype(np.float32)
-        return (U * w[None, :]) @ U.T
+        return vecs[:, idx].astype(np.float32), vals[idx].astype(np.float32)
     rng = np.random.default_rng(seed)
     p = min(k_eff + 12, n - 1)
     Q = rng.standard_normal((n, p)).astype(np.float32)
@@ -218,35 +244,21 @@ def rand_sym_lowrank(M: np.ndarray, k: int, n_iter: int = 3, seed: int = 42) -> 
     B = 0.5 * (B + B.T)
     vals, vecs = np.linalg.eigh(B)
     idx = np.argsort(np.abs(vals))[::-1][:k_eff]
-    U = Q @ vecs[:, idx]
-    w = vals[idx]
+    U = (Q @ vecs[:, idx]).astype(np.float32)
+    return U, vals[idx].astype(np.float32)
+
+
+def rand_sym_lowrank(M: np.ndarray, k: int, n_iter: int = 3, seed: int = 42) -> np.ndarray:
+    """Rank-k symmetric truncated eigendecomposition via randomized subspace iteration."""
+    U, w = rand_sym_eig(M, k, n_iter=n_iter, seed=seed)
     return (U * w[None, :]) @ U.T
 
 
 def rand_sym_embedding(M: np.ndarray, k: int, n_iter: int = 3, seed: int = 99) -> np.ndarray:
     """Return N x k_eff weighted spectral coordinates for nearest-ancestry peer lookup."""
-    n = M.shape[0]
-    k_eff = min(k, max(1, n - 1))
-    if n <= k_eff + 16:
-        vals, vecs = np.linalg.eigh(0.5 * (M + M.T))
-        idx = np.argsort(np.abs(vals))[::-1][:k_eff]
-        U = vecs[:, idx].astype(np.float32)
-        w = np.sqrt(np.maximum(np.abs(vals[idx]), 1e-12)).astype(np.float32)
-        return (U * w[None, :]).astype(np.float32)
-    rng = np.random.default_rng(seed)
-    p = min(k_eff + 12, n - 1)
-    Q = rng.standard_normal((n, p)).astype(np.float32)
-    Q, _ = np.linalg.qr(Q, mode="reduced")
-    for _ in range(n_iter):
-        Z = M @ Q
-        Q, _ = np.linalg.qr(Z, mode="reduced")
-    B = Q.T @ (M @ Q)
-    B = 0.5 * (B + B.T)
-    vals, vecs = np.linalg.eigh(B)
-    idx = np.argsort(np.abs(vals))[::-1][:k_eff]
-    U = Q @ vecs[:, idx]
-    w = np.sqrt(np.maximum(np.abs(vals[idx]), 1e-12)).astype(np.float32)
-    return (U * w[None, :]).astype(np.float32)
+    U, w = rand_sym_eig(M, k, n_iter=n_iter, seed=seed)
+    sw = np.sqrt(np.maximum(np.abs(w), 1e-12)).astype(np.float32)
+    return (U * sw[None, :]).astype(np.float32)
 
 
 def _accumulate_gemm_block(G_left: np.ndarray, G_right: np.ndarray, chunk: int = 16384) -> tuple[np.ndarray, np.ndarray]:
@@ -416,6 +428,65 @@ def run_identity_audit(
     return centers, dup_rows, int(G_use.shape[1])
 
 
+def _sample_offdiag_median(ov_rr: np.ndarray, seed: int, max_sample: int = 100_000) -> float:
+    """Deterministic median overlap over off-diagonal reference pairs with ov >= 50."""
+    nr = ov_rr.shape[0]
+    if nr < 2:
+        return 50.0
+    if nr * (nr - 1) <= 2 * max_sample:
+        ri, rj = np.triu_indices(nr, k=1)
+    else:
+        rng = np.random.default_rng(seed)
+        ri = rng.integers(0, nr, size=max_sample)
+        rj = rng.integers(0, nr, size=max_sample)
+        keep = ri != rj
+        ri, rj = ri[keep], rj[keep]
+    vals = ov_rr[ri, rj]
+    ok = vals >= 50
+    return float(np.median(vals[ok])) if ok.any() else 50.0
+
+
+def _prepare_ref_projection_blocks(
+    d_mat: np.ndarray,
+    ov_mat: np.ndarray,
+    R: np.ndarray,
+    Q: np.ndarray,
+    r_pos_by_idx: dict[int, int],
+    hold_idx_pairs: list[tuple[int, int]],
+) -> tuple[np.ndarray, np.ndarray, float]:
+    """Build imputed P_RR (nR x nR) and P_QR (nQ x nR) centered strictly on reference rows R."""
+    nR = len(R)
+    ov_rr = ov_mat[np.ix_(R, R)]
+    d_rr = d_mat[np.ix_(R, R)]
+    ok_rr = ov_rr >= 50
+    np.fill_diagonal(ok_rr, False)
+    gmean_r = float(np.sum(d_rr[ok_rr]) / max(float(np.sum(ov_rr[ok_rr])), 1.0)) if ok_rr.any() else 0.25
+
+    ov_to_r = ov_mat[:, R]
+    d_to_r = d_mat[:, R]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        P_to_r = np.where(ov_to_r >= 50, d_to_r / ov_to_r, np.nan).astype(np.float32)
+    # Mask self-entries on R diagonal and any duplicate holds hitting R columns before median centering
+    P_to_r[R, np.arange(nR)] = np.nan
+    for hi_i, hi_j in hold_idx_pairs:
+        if hi_j in r_pos_by_idx:
+            P_to_r[hi_i, r_pos_by_idx[hi_j]] = np.nan
+        if hi_i in r_pos_by_idx:
+            P_to_r[hi_j, r_pos_by_idx[hi_i]] = np.nan
+
+    ref_med = np.full(P_to_r.shape[0], gmean_r, dtype=np.float32)
+    has_obs = np.isfinite(P_to_r).any(axis=1)
+    if has_obs.any():
+        ref_med[has_obs] = np.nanmedian(P_to_r[has_obs], axis=1).astype(np.float32)
+    miss = ~np.isfinite(P_to_r)
+    if miss.any():
+        P_to_r[miss] = (0.5 * (ref_med[:, None] + ref_med[R][None, :]))[miss]
+
+    P_rr = np.ascontiguousarray(P_to_r[R])
+    P_qr = np.ascontiguousarray(P_to_r[Q])
+    return P_rr, P_qr, gmean_r
+
+
 def fit_oof_svd(
     G: np.ndarray,
     smap: AutosomalMap,
@@ -428,11 +499,36 @@ def fit_oof_svd(
     chunk: int = 16384,
     group_ids: np.ndarray | None = None,
     hold_idx_pairs: list[tuple[int, int]] = (),
+    basis_idx: np.ndarray | None = None,
     min_ov_all: int = 20_000,
     min_ov_tv: int = 4_000,
 ) -> dict:
-    """Single-pass 3-fold chromosome-OOF low-rank SVD mismatch model for all SNPs and TVs."""
+    """Single-pass 3-fold chromosome-OOF low-rank SVD mismatch model for all SNPs and TVs.
+
+    When basis_idx is supplied (a proper subset of rows with len >= 4), each fold's
+    truncated symmetric eigendecomposition is fitted strictly on basis_idx x basis_idx
+    and the remaining rows are projected out-of-sample via Wigner-damped Nyström
+    extension, preventing large connected pedigrees outside basis_idx from distorting
+    ancestry axes or spectral embeddings.
+    """
     n = G.shape[0]
+    R: np.ndarray | None = None
+    Q: np.ndarray | None = None
+    is_basis: np.ndarray | None = None
+    r_pos_by_idx: dict[int, int] = {}
+    if basis_idx is not None:
+        r_arr = np.unique(np.asarray(basis_idx, dtype=np.int64))
+        if r_arr.ndim != 1 or len(r_arr) < 4:
+            raise ValueError(f"Reference basis requires at least 4 unique profiles (got {len(r_arr)})")
+        if int(r_arr.min()) < 0 or int(r_arr.max()) >= n:
+            raise ValueError("basis_idx contains out-of-range profile indices")
+        if len(r_arr) < n:
+            R = r_arr
+            is_basis = np.zeros(n, dtype=bool)
+            is_basis[R] = True
+            Q = np.flatnonzero(~is_basis)
+            r_pos_by_idx = {int(orig): pos for pos, orig in enumerate(R.tolist())}
+
     fold_ov_all = [np.zeros((n, n), dtype=np.float32) for _ in range(3)]
     fold_d_all = [np.zeros((n, n), dtype=np.float32) for _ in range(3)]
     fold_ov_tv = [np.zeros((n, n), dtype=np.float32) for _ in range(3)]
@@ -458,52 +554,93 @@ def fit_oof_svd(
         tot_ov = fold_ov[0] + fold_ov[1] + fold_ov[2]
         tot_d = fold_d[0] + fold_d[1] + fold_d[2]
         tot_e = np.zeros((n, n), dtype=np.float32)
+        n_basis = len(R) if R is not None else n
 
         global_means = []
         for f in range(3):
-            ok_f = fold_ov[f] >= 50
-            num = float(np.sum(fold_d[f][ok_f]))
-            den = float(np.sum(fold_ov[f][ok_f]))
-            global_means.append(num / max(den, 1.0))
+            if R is not None:
+                ov_f_rr = fold_ov[f][np.ix_(R, R)]
+                d_f_rr = fold_d[f][np.ix_(R, R)]
+                ok_f = ov_f_rr >= 50
+                np.fill_diagonal(ok_f, False)
+                num = float(np.sum(d_f_rr[ok_f]))
+                den = float(np.sum(ov_f_rr[ok_f]))
+            else:
+                ok_f = fold_ov[f] >= 50
+                num = float(np.sum(fold_d[f][ok_f]))
+                den = float(np.sum(fold_ov[f][ok_f]))
+            global_means.append(num / max(den, 1.0) if den > 0 else 0.25)
 
         for f in range(3):
             ov_out = tot_ov - fold_ov[f]
             d_out = tot_d - fold_d[f]
-            ok = ov_out >= 50
-            gmean_out = float(np.sum(d_out[ok]) / max(float(np.sum(ov_out[ok])), 1.0))
-            with np.errstate(divide="ignore", invalid="ignore"):
-                P = np.where(ok, d_out / ov_out, np.nan).astype(np.float32)
-            row_med = np.nanmedian(P, axis=1)
-            row_med = np.where(np.isfinite(row_med), row_med, gmean_out).astype(np.float32)
-            np.fill_diagonal(P, row_med)
-            for hi_i, hi_j in hold_idx_pairs:
-                val_h = 0.5 * (row_med[hi_i] + row_med[hi_j])
-                P[hi_i, hi_j] = val_h
-                P[hi_j, hi_i] = val_h
-            miss = ~np.isfinite(P)
-            if miss.any():
-                P[miss] = (0.5 * (row_med[:, None] + row_med[None, :]))[miss]
-            P_hat = rand_sym_lowrank(P, rank, n_iter=svd_iter, seed=seed + f)
+            if R is not None:
+                assert Q is not None
+                P_rr, P_qr, gmean_out = _prepare_ref_projection_blocks(
+                    d_out, ov_out, R, Q, r_pos_by_idx, hold_idx_pairs,
+                )
+                U_r, lam_r = rand_sym_eig(P_rr, rank, n_iter=svd_iter, seed=seed + f)
+                med_ov_r = _sample_offdiag_median(ov_out[np.ix_(R, R)], seed=seed + 300 + f)
+                sig_r = math.sqrt(max(gmean_out * (1.0 - gmean_out), 0.01) / max(med_ov_r, 1.0))
+                alpha = max(sig_r * math.sqrt(float(len(R))), 1e-6)
+                lam64 = lam_r.astype(np.float64)
+                lam_inv = (lam64 / (lam64 * lam64 + alpha * alpha)).astype(np.float32)
+                V = np.empty((n, len(lam_r)), dtype=np.float32)
+                V[R] = U_r
+                V[Q] = (P_qr @ U_r) * lam_inv[None, :]
+                P_hat = (V * lam_r[None, :]) @ V.T
+            else:
+                ok = ov_out >= 50
+                gmean_out = float(np.sum(d_out[ok]) / max(float(np.sum(ov_out[ok])), 1.0))
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    P = np.where(ok, d_out / ov_out, np.nan).astype(np.float32)
+                row_med = np.nanmedian(P, axis=1)
+                row_med = np.where(np.isfinite(row_med), row_med, gmean_out).astype(np.float32)
+                np.fill_diagonal(P, row_med)
+                for hi_i, hi_j in hold_idx_pairs:
+                    val_h = 0.5 * (row_med[hi_i] + row_med[hi_j])
+                    P[hi_i, hi_j] = val_h
+                    P[hi_j, hi_i] = val_h
+                miss = ~np.isfinite(P)
+                if miss.any():
+                    P[miss] = (0.5 * (row_med[:, None] + row_med[None, :]))[miss]
+                P_hat = rand_sym_lowrank(P, rank, n_iter=svd_iter, seed=seed + f)
             scale = global_means[f] / max(gmean_out, 1e-6)
             tot_e += fold_ov[f] * np.clip(P_hat * scale, 0.02, 0.499)
 
         emb = None
         if make_emb:
-            ok_full = tot_ov >= 50
-            gm = float(np.sum(tot_d[ok_full]) / max(float(np.sum(tot_ov[ok_full])), 1.0))
-            with np.errstate(divide="ignore", invalid="ignore"):
-                Pf = np.where(ok_full, tot_d / tot_ov, np.nan).astype(np.float32)
-            rm = np.nanmedian(Pf, axis=1)
-            rm = np.where(np.isfinite(rm), rm, gm).astype(np.float32)
-            np.fill_diagonal(Pf, rm)
-            for hi_i, hi_j in hold_idx_pairs:
-                val_h = 0.5 * (rm[hi_i] + rm[hi_j])
-                Pf[hi_i, hi_j] = val_h
-                Pf[hi_j, hi_i] = val_h
-            ms = ~np.isfinite(Pf)
-            if ms.any():
-                Pf[ms] = (0.5 * (rm[:, None] + rm[None, :]))[ms]
-            emb = rand_sym_embedding(Pf, rank, n_iter=svd_iter, seed=emb_seed)
+            if R is not None:
+                assert Q is not None
+                P_rr, P_qr, gmean_full = _prepare_ref_projection_blocks(
+                    tot_d, tot_ov, R, Q, r_pos_by_idx, hold_idx_pairs,
+                )
+                U_r, lam_r = rand_sym_eig(P_rr, rank, n_iter=svd_iter, seed=emb_seed)
+                med_ov_full = _sample_offdiag_median(tot_ov[np.ix_(R, R)], seed=emb_seed + 300)
+                sig_full = math.sqrt(max(gmean_full * (1.0 - gmean_full), 0.01) / max(med_ov_full, 1.0))
+                alpha_full = max(sig_full * math.sqrt(float(len(R))), 1e-6)
+                lam64 = lam_r.astype(np.float64)
+                lam_inv = (lam64 / (lam64 * lam64 + alpha_full * alpha_full)).astype(np.float32)
+                sw = np.sqrt(np.maximum(np.abs(lam_r), 1e-12)).astype(np.float32)
+                emb = np.empty((n, len(lam_r)), dtype=np.float32)
+                emb[R] = U_r * sw[None, :]
+                emb[Q] = ((P_qr @ U_r) * lam_inv[None, :]) * sw[None, :]
+            else:
+                ok_full = tot_ov >= 50
+                gm = float(np.sum(tot_d[ok_full]) / max(float(np.sum(tot_ov[ok_full])), 1.0))
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    Pf = np.where(ok_full, tot_d / tot_ov, np.nan).astype(np.float32)
+                rm = np.nanmedian(Pf, axis=1)
+                rm = np.where(np.isfinite(rm), rm, gm).astype(np.float32)
+                np.fill_diagonal(Pf, rm)
+                for hi_i, hi_j in hold_idx_pairs:
+                    val_h = 0.5 * (rm[hi_i] + rm[hi_j])
+                    Pf[hi_i, hi_j] = val_h
+                    Pf[hi_j, hi_i] = val_h
+                ms = ~np.isfinite(Pf)
+                if ms.any():
+                    Pf[ms] = (0.5 * (rm[:, None] + rm[None, :]))[ms]
+                emb = rand_sym_embedding(Pf, rank, n_iter=svd_iter, seed=emb_seed)
 
         with np.errstate(divide="ignore", invalid="ignore"):
             ratio = np.where(tot_e > 0, tot_d / tot_e, np.nan).astype(np.float32)
@@ -526,6 +663,10 @@ def fit_oof_svd(
             cross_g = cmask & (group_ids[ci] != group_ids[cj])
             if int(cross_g.sum()) >= 50:
                 cmask = cross_g
+        elif is_basis is not None:
+            basis_bg = cmask & is_basis[ci] & is_basis[cj]
+            if int(basis_bg.sum()) >= 50:
+                cmask = basis_bg
         if int(cmask.sum()) < 10:
             cmask = (ci < cj) & (tot_ov[ci, cj] >= 50) & np.isfinite(z_raw[ci, cj])
         vals = z_raw[ci[cmask], cj[cmask]]
@@ -536,7 +677,7 @@ def fit_oof_svd(
             mad_z = float(np.median(np.abs(vals - med_z))) * 1.4826
         z_cal = ((z_raw - med_z) / max(mad_z, 1.0)).astype(np.float32)
         cal = dict(
-            mode=label, rank=min(rank, max(1, n - 1)), bg_pairs=int(cmask.sum()),
+            mode=label, rank=min(rank, max(1, n_basis - 1)), bg_pairs=int(cmask.sum()),
             med_z=round(med_z, 4), mad_scale=round(mad_z, 4),
         )
         return tot_ov, ratio, z_cal, emb, cal
@@ -547,6 +688,8 @@ def fit_oof_svd(
         ov_all=ov_all, r_all=r_all, z_all=z_all,
         ov_tv=ov_tv, r_tv=r_tv, z_tv=z_tv,
         embedding=emb, calibration=[cal_all, cal_tv],
+        basis_profiles=len(R) if R is not None else n,
+        basis_mode="reference_projection" if R is not None else "full",
     )
 
 
@@ -566,13 +709,18 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--query-bundle",
                     help="Restrict outputs and uniform duplicate-mask centering to rows with source_bundle == LABEL")
     ap.add_argument("--query-ids", type=Path,
-                    help="Optional newline-delimited file of genetic_ids to treat as query rows")
+                    help="Optional file of genetic_ids (newline list or TSV) to treat as query rows")
     ap.add_argument("--uniform-bundle-mask", action="store_true",
                     help="Center duplicate guard and SVD on autosomal sites observed in every source_bundle")
     ap.add_argument("--no-uniform-svd", action="store_true",
                     help="Keep full autosomal marker set for OOF-SVD even when --query-bundle/--query-ids/--uniform-bundle-mask is set")
     ap.add_argument("--identity-only", action="store_true",
                     help="Run only the 22-autosome duplicate-skeleton guard (skip OOF-SVD pre-screen)")
+    # OOF-SVD reference-basis projection controls
+    ap.add_argument("--basis-col", action="append", default=[], metavar="COL=VAL",
+                    help="Fit OOF-SVD basis on panel.tsv rows matching COL=VAL (repeatable: OR within column, AND across columns) and project remaining rows out-of-sample")
+    ap.add_argument("--basis-ids", type=Path,
+                    help="Optional file of genetic_ids (newline list or TSV such as cohort_members.tsv) forming the OOF-SVD reference basis")
     # OOF-SVD & lead filter controls
     ap.add_argument("--rank", type=int, default=25, help="Truncated SVD rank k (default: 25)")
     ap.add_argument("--svd-iter", type=int, default=3, help="Randomized subspace iterations (default: 3)")
@@ -604,6 +752,10 @@ def main(argv: list[str] | None = None) -> int:
         raise ValueError("--cross-group-only requires --group-col")
     if args.query_bundle and args.query_ids:
         raise ValueError("Specify at most one of --query-bundle or --query-ids")
+    if args.basis_col and args.basis_ids:
+        raise ValueError("Specify at most one of --basis-col or --basis-ids")
+    if args.identity_only and (args.basis_col or args.basis_ids):
+        raise ValueError("--basis-col/--basis-ids cannot be combined with --identity-only")
 
     t0 = monotonic()
     rows, smap, G, digests, n_het = load_packed_bundle(
@@ -623,6 +775,36 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError(f"Column {args.group_col!r} not found in panel.tsv")
         group_ids = np.asarray([r[args.group_col] for r in rows])
 
+    basis_idx = None
+    if args.basis_col:
+        filters: dict[str, set[str]] = defaultdict(set)
+        for item in args.basis_col:
+            if "=" not in item:
+                raise ValueError(f"Expected COL=VAL for --basis-col, got {item!r}")
+            col, val = item.split("=", 1)
+            col, val = col.strip(), val.strip()
+            if not col or not val:
+                raise ValueError(f"Expected non-empty COL=VAL for --basis-col, got {item!r}")
+            if col not in rows[0]:
+                raise ValueError(f"Column {col!r} not found in panel.tsv")
+            filters[col].add(val)
+        b_list = [
+            i for i, r in enumerate(rows)
+            if all((r.get(c) or "").strip() in vals for c, vals in filters.items())
+        ]
+        if len(b_list) < 4:
+            raise ValueError(f"--basis-col matched fewer than 4 profiles (got {len(b_list)})")
+        basis_idx = np.asarray(b_list, dtype=np.int64)
+    elif args.basis_ids:
+        wanted_b = load_id_file(args.basis_ids)
+        missing_b = [g for g in wanted_b if g not in gid_to_i]
+        if missing_b:
+            raise ValueError(f"Unknown genetic_ids in {args.basis_ids}: {missing_b[:5]}")
+        uniq_b = list(dict.fromkeys(wanted_b))
+        if len(uniq_b) < 4:
+            raise ValueError(f"--basis-ids requires at least 4 unique profiles (got {len(uniq_b)})")
+        basis_idx = np.asarray([gid_to_i[g] for g in uniq_b], dtype=np.int64)
+
     query_idx = None
     uniform_mask = None
     if args.query_bundle:
@@ -634,7 +816,7 @@ def main(argv: list[str] | None = None) -> int:
         query_idx = np.asarray(q_list, dtype=np.int64)
         uniform_mask = (G[query_idx] != 2).any(axis=0)
     elif args.query_ids:
-        wanted = [line.strip() for line in args.query_ids.read_text(encoding="utf-8").splitlines() if line.strip()]
+        wanted = load_id_file(args.query_ids)
         missing = [g for g in wanted if g not in gid_to_i]
         if missing:
             raise ValueError(f"Unknown genetic_ids in {args.query_ids}: {missing[:5]}")
@@ -672,6 +854,8 @@ def main(argv: list[str] | None = None) -> int:
 
     n_leads = 0
     cal_rows: list[dict] = []
+    basis_mode = "none"
+    basis_profiles = 0
     if not args.identity_only:
         hold_pairs = {(r["a"], r["b"]) for r in dup_rows if r["status"] in ("hold", "sparse_hold")}
         hold_idx_pairs = [(gid_to_i[a], gid_to_i[b]) for a, b in sorted(hold_pairs)]
@@ -694,10 +878,13 @@ def main(argv: list[str] | None = None) -> int:
             cal_seed=args.seed + 735,
             group_ids=group_ids,
             hold_idx_pairs=hold_idx_pairs,
+            basis_idx=basis_idx,
             min_ov_all=args.min_ov_all,
             min_ov_tv=args.min_ov_tv,
         )
         cal_rows = oof["calibration"]
+        basis_mode = oof["basis_mode"]
+        basis_profiles = oof["basis_profiles"]
         write_tsv(args.out / "calibration.tsv", cal_rows, ["mode", "rank", "bg_pairs", "med_z", "mad_scale"])
 
         ov_all, r_all, z_all = oof["ov_all"], oof["r_all"], oof["z_all"]
@@ -748,6 +935,7 @@ def main(argv: list[str] | None = None) -> int:
             n_called_tv=n_called_tv,
             rank=np.asarray(cal_rows[0]["rank"], dtype=np.int32),
             seed=np.asarray(args.seed, dtype=np.int32),
+            basis_profiles=np.asarray(basis_profiles, dtype=np.int32),
         )
         if args.save_ratio_matrix or n <= 2000:
             npz_payload["r_all"] = r_all.astype(np.float32)
@@ -760,6 +948,8 @@ def main(argv: list[str] | None = None) -> int:
         dict(key="panel.npz_sha256", value=digests["panel.npz"]),
         dict(key="profiles_screened", value=str(n)),
         dict(key="query_profiles", value=str(len(query_idx) if query_idx is not None else n)),
+        dict(key="basis_mode", value=basis_mode),
+        dict(key="basis_profiles", value=str(basis_profiles)),
         dict(key="autosomal_markers", value=str(m)),
         dict(key="duplicate_guard_markers", value=str(dup_markers)),
         dict(key="het_profiles", value=str(n_het)),

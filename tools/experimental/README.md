@@ -160,7 +160,11 @@ single-pass 22-autosome BLAS GEMM across three disjoint chromosome folds
 (`identity_audit.tsv`, `identity_centers.tsv`), and a 3-fold out-of-fold
 rank-`k` symmetric SVD mismatch screen with MAD calibration
 (`prescreen_leads.tsv`, `calibration.tsv`, plus a reusable `embedding.npz`
-for `stage2_validate.py`):
+for `stage2_validate.py`). Optionally fits each fold's eigenbasis strictly on a
+kin-free reference subset (`--basis-col COL=VAL` or `--basis-ids`, accepting a
+plain ID list or TSV such as `cohort_members.tsv`) and projects the remaining
+profiles out-of-sample via Wigner-damped Nyström extension so dense connected
+pedigrees do not absorb ancestry axes or distort `embedding.npz` coordinates:
 
 ```sh
 # 1. All-vs-all multi-continental pre-screen:
@@ -175,6 +179,16 @@ python3 -B tools/experimental/prescreen_global.py \
   --bundle work/merged_screen_bundle \
   --query-bundle cohort --rank 25 \
   --out work/query_prescreen
+
+# 3. Kin-free reference-basis projection (fit SVD on isolated profiles,
+#    project connected profiles out-of-sample, and score bipartite leads;
+#    use --basis-ids cohort_members.tsv to supply an external basis such as
+#    isolated + 1-per-family):
+python3 -B tools/experimental/prescreen_global.py \
+  --bundle work/partitioned_bundle \
+  --basis-col cohort_role=isolated \
+  --group-col cohort_role --cross-group-only --rank 25 \
+  --out work/bipartite_prescreen
 ```
 
 ## `stage2_validate.py` — Parameterized Stage-2 nearest-peer validation runner
@@ -261,11 +275,18 @@ python3 -B tools/experimental/format_network.py ancibd-screens \
   empty complements), and partial bundle/graph mismatches under default
   `--sync strict`. Keeps `panel.tsv` `role` intact while recording cohort roles
   in `cohort_role` and `cohort_members.tsv`.
-- **Mixed-density duplicate & SVD guard (`prescreen_global.py`):** Automatically
-  restricts duplicate-guard centering and OOF-SVD to the uniform overlap mask
-  when `--query-bundle`, `--query-ids`, or `--uniform-bundle-mask` is set, and
-  masks detected duplicate holds before SVD fitting so identical skeletons do
-  not absorb low-rank ancestry axes.
+- **Mixed-density duplicate & reference-basis SVD guard (`prescreen_global.py`):**
+  Automatically restricts duplicate-guard centering and OOF-SVD to the uniform
+  overlap mask when `--query-bundle`, `--query-ids`, or `--uniform-bundle-mask`
+  is set, and masks detected duplicate holds before SVD fitting (including
+  across projected-to-reference pairs) so identical skeletons do not absorb
+  low-rank ancestry axes. When `--basis-col` or `--basis-ids` is supplied, each
+  fold's eigenbasis and row-median centering use only the designated reference
+  set (`>= 4` profiles), projecting non-basis profiles via Wigner-damped
+  Nyström extension (`alpha = sigma_R * sqrt(n_R)`) into aligned `embedding.npz`
+  coordinates and calibrating `MAD` on cross-group pairs (when `--group-col` is
+  set) or reference-only pairs otherwise. Fails closed if `--basis-col` and
+  `--basis-ids` are combined or paired with `--identity-only`.
 - **No automated link promotion (`stage2_validate.py`, `format_network.py`):**
   `stage2_validate.py` emits purely descriptive diagnostics and peer provenance,
   while `format_network.py` accepts only explicitly curated TSV inputs (failing
