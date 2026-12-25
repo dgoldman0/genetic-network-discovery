@@ -94,6 +94,21 @@ class NetworkTests(unittest.TestCase):
         p = panel("AB BC",sources=["a","b"])
         r, = report(p)["candidates"][0]
         self.assertEqual(r["continuous_cm"],"0")
+        # Distinct source networks sharing the same explicit map_id intersect continuously.
+        same_map_rows = [dict(kind="panel",schema=1,name="calendar",min_cm=4,build="test")]
+        for x in "ABC":
+            same_map_rows.append(dict(kind="person",id=x,date="1200-1250 CE",mean_ce=1225,
+                                      assay=x,review="test",root=x=="A",reserved=False))
+        same_map_rows.append(dict(kind="link",a="A",b="B",span=[1,10,100,0,10],ref="0",
+                                  network="panel_a",map_id="grch37_1240k_std"))
+        same_map_rows.append(dict(kind="link",a="B",b="C",span=[1,10,100,1,11],ref="1",
+                                  network="evidence_b",map_id="grch37_1240k_std"))
+        r_same, = report(Panel(same_map_rows))["candidates"][0]
+        self.assertEqual(r_same["continuous_cm"],"9")
+        diff_map_rows = list(same_map_rows)
+        diff_map_rows[-1] = dict(diff_map_rows[-1], network="panel_a", map_id="grch37_pacific_offset")
+        r_diff, = report(Panel(diff_map_rows))["candidates"][0]
+        self.assertEqual(r_diff["continuous_cm"],"0")
         def arm(a,b,k):
             return dict(kind="arm",a=a,b=b,release=p.digest,evidence=k,markers=None,
                         parent="unknown",copy="unknown",source="source",detection=None)

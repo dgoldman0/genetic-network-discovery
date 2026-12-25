@@ -411,7 +411,7 @@ def load_catalog_index(catalog_dir: Path) -> dict:
             if row.get("kind") != "person":
                 continue
             pid = row["id"]
-            nets = ",".join(row.get("networks", ()))
+            nets = ",".join(row.get("source_networks") or row.get("networks") or ())
             site = row.get("site") or ""
             mean_ce = parse_float_or_none(str(row.get("mean_ce", "")))
             by_id[pid] = dict(id=pid, networks=nets, site=site, mean_ce=mean_ce)

@@ -43,10 +43,13 @@ NETWORK_COUNT_FIELDS = (
 _STATE_RANK = {"same_branch": 0, "same_label": 1, "ancestor": 2, "descendant": 3}
 
 
-def _networks(panel, evidence, union):
-    if not union:
+def _networks(panel, evidence, multi):
+    if not multi:
         return {}
-    nets = {who: frozenset(panel.people[who].get("networks", ())) for who in panel.people}
+    nets = {
+        who: frozenset(panel.people[who].get("networks") or panel.people[who].get("source_networks") or ())
+        for who in panel.people
+    }
     for mapping in evidence.mappings:
         net = mapping["network"]
         for target in mapping["people"].values():
@@ -245,8 +248,8 @@ def sweep(panel, lineages, *, system=None, labels_only=False, sources=None, reco
     require(type(exact_only) is bool and type(cross_panel) is bool,
             "Expected boolean sweep filters")
     systems = (system,) if system else SYSTEMS
-    union = any("networks" in p for p in panel.people.values())
-    require(not cross_panel or union, "Cross-panel sweep requires a union panel")
+    multi = any("networks" in p or "source_networks" in p for p in panel.people.values())
+    require(not cross_panel or multi, "Cross-panel sweep requires a union or multi-panel registry")
 
     evidence = Evidence(panel, lineages, sources)
     projection_hash = project(panel, evidence, projection) if projection is not None else None
@@ -255,7 +258,7 @@ def sweep(panel, lineages, *, system=None, labels_only=False, sources=None, reco
     hidden = {check_pair(evidence.people, a, b) for a, b in hide}
     blocked = hidden | evidence.holds | {k for k in layer.evidence if layer.held(k)}
     times, _ = calendar(panel.people, layer.births, dates, panel.digest)
-    nets = _networks(panel, evidence, union)
+    nets = _networks(panel, evidence, multi)
     net_json = {who: encode(sorted(nets.get(who, ()))) for who in evidence.people}
 
     eligible_people = sorted(evidence.people)
@@ -332,7 +335,7 @@ def sweep(panel, lineages, *, system=None, labels_only=False, sources=None, reco
             match_rows.append(row)
             by_sys_pair[sys_k][a, b] = row
             branch_counts[sys_k, relation, finding, tree_name, tree_version, rep["shared"]] += 1
-            if union:
+            if multi:
                 p1, p2 = sorted((net_json[a], net_json[b]))
                 net_counts[p1, p2][f"{relation}_{sys_k}"] += 1
 
@@ -401,7 +404,7 @@ def sweep(panel, lineages, *, system=None, labels_only=False, sources=None, reco
         "dual": (dual_rows, DUAL_FIELDS),
         "counts": (count_rows, COUNT_FIELDS),
     }
-    if union:
+    if multi:
         net_rows = []
         for (p1, p2), c in sorted(
             net_counts.items(),

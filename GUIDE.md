@@ -185,8 +185,9 @@ matching reviewed archive labels at different tree depths without altering the
 underlying calls, or replace `--start` with `--sweep` for a read-only
 [all-pairs sweep](LINEAGE_SEARCH.md#sweep-all-pairs-across-a-panel-or-union)
 across a panel or union (supporting `--cross-panel`, `--max-gap`, and
-`--exact-only`). To subset a merged multi-panel release into a standalone
-cohort that runs without union `--source` mappings, follow the
+`--exact-only`). To subset a multi-panel release (standalone registry or
+legacy union-mapping release) into a self-contained cohort panel with
+rebound pedigrees, lineages, and projections, follow the
 [cohort extraction rules](LINEAGE_SEARCH.md#extracting-a-standalone-cohort-from-a-merged-release)
 (automated by [`tools/experimental/select_cohort.py`](tools/experimental/README.md)).
 

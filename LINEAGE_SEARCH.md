@@ -225,14 +225,16 @@ files for the union digest.
 
 ### Extracting a standalone cohort from a merged release
 
-Because union-mapping mode is triggered by `networks` on historical
-`person` records and verifies that every observed individual in each
-mapped source panel remains mapped, subsetting a merged release to a
-partial cohort requires converting the extract into a standalone panel:
-omit `person["networks"]` (recording original panel names in a separate
-provenance field such as `source_networks`), retain each `link["network"]`
-tag so cross-map guards in `loci` and `pedigrees` stay intact, rebind
-filtered `pedigrees.jsonl` records to the new cohort digest, materialize
+Registries that already emit `source_networks` on historical profiles and a
+standalone `lineages.jsonl` (such as `canonical-registry-v1`) run directly
+without `--source` mappings; legacy union-mapping releases trigger union
+mode via `networks` on historical `person` records and require every
+observed individual in each mapped source panel to remain mapped. In either
+case, subsetting a merged release to a partial cohort produces a standalone
+panel: preserve original panel provenance in `source_networks` (omitting
+`person["networks"]`), retain each `link["network"]` tag so cross-map
+guards in `loci` and `pedigrees` stay intact, rebind filtered
+`pedigrees.jsonl` records to the new cohort digest, materialize or filter
 deduplicated direct `observation`, `tree`, and `hold` records into a
 standalone `lineages.jsonl`, and rebind any `projection.jsonl` to the new
 release and reconciled `observations_sha256` while dropping empty
@@ -323,8 +325,9 @@ python3 -B -m genetic_network.lineages "$d/union.jsonl" "$d/union-calls.jsonl" \
     --sweep --cross-panel --out work/lineage-sweep
 ```
 
-* `--cross-panel` (union panels only) retains pairs whose network memberships
-  are disjoint.
+* `--cross-panel` (multi-panel registries using `source_networks` and
+  legacy union panels using `networks`) retains pairs whose panel
+  memberships are disjoint.
 * `--max-gap YEARS` retains pairs whose calendar birth ranges are both known
   and separated by at most `YEARS` (`0` allows overlapping ranges).
 * `--exact-only` restricts matches to exact branch or literal-label matches
@@ -335,7 +338,7 @@ matched pair and system with `relation`, `state`, `finding`, `shared`,
 contributing `methods`, `gap_years`, network memberships, and existing
 measured-link/relationship context), `dual.tsv` (pairs matching in both `Y`
 and `mt`), `counts.tsv` (match counts by branch), and `network_counts.tsv`
-for union panels.
+for multi-panel and union releases.
 
 ## Python interface
 

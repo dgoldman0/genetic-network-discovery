@@ -102,10 +102,13 @@ ancestry-space neighborhoods (`neighbors` over a `prescreen_global.py`
 `embedding.npz` with `mean`, `per_seed`, `centroid`, or `min` distance modes and
 optional `min_ratio` / `mutual_min_ratio` / hold exclusions).
 
-In `graph` mode, extracted cohorts keep per-link `network` cross-map tags intact
-while moving `person.networks` into `source_networks`, re-binding `pedigrees.jsonl`,
-materializing deduplicated standalone `lineages.jsonl` from union mappings, and
-pruning `projection.jsonl` (including unused `origins`) so all read-only
+In `graph` mode, extracted cohorts work on both standalone multi-panel
+registries (`source_networks` + standalone `lineages.jsonl`) and legacy
+union-mapping releases (`person.networks` + `--source` mappings): per-link
+`network` cross-map tags stay intact while `person.networks` (when present)
+moves into `source_networks`, `pedigrees.jsonl` is rebound, deduplicated
+standalone `lineages.jsonl` is filtered or materialized, and
+`projection.jsonl` (including unused `origins`) is pruned so all read-only
 `genetic_network` commands run directly on the cohort with zero edits to core
 packages. `graph` mode without `--embedding` uses Python 3.10+ stdlib only.
 

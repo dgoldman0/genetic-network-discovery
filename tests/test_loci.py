@@ -66,6 +66,30 @@ class Loci(unittest.TestCase):
             rows[-2] = dict(rows[-2], **change)
             self.assertEqual(report(Panel(rows))["summary"][0][0]["quartets"], 0)
 
+    def test_map_id_groups_same_map_evidence_across_networks(self):
+        rows = list(self.rows)
+        for i in range(len(rows)):
+            if rows[i].get("kind") == "link" and rows[i]["ref"] != "reserved":
+                rows[i] = dict(rows[i], network="main_a", map_id="grch37_1240k_std")
+        # Move one link to an evidence layer with a different network label on the same map_id.
+        rows[-2] = dict(rows[-2], network="evidence_b", map_id="grch37_1240k_std")
+        panel = Panel(rows)
+        self.assertEqual(report(panel)["summary"][0][0]["quartets"], 1)
+        q, = [r for r in report(panel)["loci"][0] if r["size"] == 4]
+        self.assertEqual(q["source"], "grch37_1240k_std")
+        # Link provenance in link_sources remains distinct per source network.
+        self.assertEqual({panel.link_sources[lk] for lk in panel.links if lk.ref != "reserved"},
+                         {"main_a", "evidence_b"})
+        # Distinct map_id blocks intersection even when network matches.
+        bad_map = list(rows)
+        bad_map[-2] = dict(bad_map[-2], network="main_a", map_id="grch37_pacific_offset")
+        self.assertEqual(report(Panel(bad_map))["summary"][0][0]["quartets"], 0)
+        # Blank map_id fails closed on load.
+        blank = list(rows)
+        blank[-2] = dict(blank[-2], map_id="")
+        with self.assertRaises(ValueError):
+            Panel(blank)
+
     def test_separate_screens_and_stable_witnesses(self):
         extra = [self.screen(p) for p in ("AB","AE","BE")]
         combined = report(self.panel, screens=extra)

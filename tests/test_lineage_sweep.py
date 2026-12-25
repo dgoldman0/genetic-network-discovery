@@ -274,6 +274,52 @@ class LineageSweepTests(unittest.TestCase):
                 )
                 self.assertNotEqual(bad.returncode, 0)
 
+    def test_canonical_registry_source_networks_cross_panel(self):
+        # Standalone canonical-registry-v1 panel: source_networks on people, zero --source mappings
+        rows = fixture()
+        net_map = {"A": ["east"], "B": ["east", "west"], "C": ["west"], "D": ["west"], "E": ["south"]}
+        for r in rows:
+            if r.get("kind") == "person" and r["id"] in net_map:
+                r["source_networks"] = net_map[r["id"]]
+        panel = Panel(rows)
+        calls = [
+            header(panel),
+            tree("Y"),
+            call("A", "G1"),
+            call("B", "G1"),
+            call("C", "G"),
+            call("E", "G1"),
+        ]
+        res_all = sweep(panel, calls, system="Y")
+        self.assertIn("network_counts", res_all)
+        all_pairs = {(r["a"], r["b"]): (r["networks_a"], r["networks_b"]) for r in table(res_all, "matches")}
+        self.assertEqual(all_pairs["A", "B"], ('["east"]', '["east","west"]'))
+        self.assertEqual(all_pairs["A", "C"], ('["east"]', '["west"]'))
+        self.assertEqual(all_pairs["A", "E"], ('["east"]', '["south"]'))
+
+        # --cross-panel drops (A, B) (shares east) and (B, C) (shares west), keeping disjoint panel pairs
+        res_x = sweep(panel, calls, system="Y", cross_panel=True)
+        x_pairs = {(r["a"], r["b"]) for r in table(res_x, "matches")}
+        self.assertNotIn(("A", "B"), x_pairs)
+        self.assertNotIn(("B", "C"), x_pairs)
+        self.assertEqual(x_pairs, {("A", "C"), ("A", "E"), ("B", "E"), ("C", "E")})
+        self.assertTrue(len(table(res_x, "network_counts")) >= 3)
+
+        # CLI works end-to-end with zero --source arguments
+        with TemporaryDirectory() as tmp:
+            p_path = Path(tmp) / "merged.jsonl"
+            c_path = Path(tmp) / "lineages.jsonl"
+            out = Path(tmp) / "out"
+            p_path.write_text("".join(encode(r) + "\n" for r in rows), encoding="utf-8")
+            c_path.write_text("".join(encode(r) + "\n" for r in calls), encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, "-B", "-m", "genetic_network.lineages",
+                 str(p_path), str(c_path), "--sweep", "--cross-panel", "--system", "Y", "--out", str(out)],
+                check=True, stdout=subprocess.PIPE, text=True,
+            )
+            self.assertIn('"cross_panel":1', proc.stdout)
+            self.assertTrue((out / "network_counts.tsv").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

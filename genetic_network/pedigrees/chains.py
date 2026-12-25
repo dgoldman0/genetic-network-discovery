@@ -75,7 +75,7 @@ def common(layer, path):
     for x,y in pairwise(path):
         nxt = []
         for link in layer.links.get(pair(x,y), ()):
-            source = layer.panel.link_sources.get(link)
+            source = layer.panel.link_maps.get(link)
             if current is None:
                 if link.span.length >= layer.panel.minimum:
                     nxt.append((link.span, (link.ref,), source))

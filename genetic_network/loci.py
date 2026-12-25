@@ -60,7 +60,7 @@ def _families(layer, blocks):
 def _intervals(layer, screens):
     for (a, b), links in layer.links.items():
         for link in links:
-            source = layer.panel.link_sources.get(link)
+            source = layer.panel.link_maps.get(link)
             yield "measured", None if source is None else label(source), a, b, link.span, link.ref
     seen = set()
     for r in screens:

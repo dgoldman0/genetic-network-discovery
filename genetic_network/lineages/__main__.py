@@ -26,7 +26,7 @@ def main():
     cli.add_argument("--max-gap", type=int, help="maximum calendar birth-range gap in years (--sweep only)")
     cli.add_argument("--exact-only", action="store_true", help="retain exact branch/label matches only (--sweep only)")
     cli.add_argument("--cross-panel", action="store_true",
-                     help="retain pairs from disjoint union networks only (--sweep only)")
+                     help="retain pairs from disjoint multi-panel or union networks only (--sweep only)")
     cli.add_argument("--projection", type=Path, help="optional release-bound reference tree comparison")
     cli.add_argument("--source", nargs=3, action="append", default=[],
                      metavar=("NETWORK", "PANEL", "LINEAGES"), help="one input of a reviewed union")

@@ -114,6 +114,7 @@ class Panel:
         self.modern, self.roots, self.reserved = set(), set(), set()
         self.links, self.entries = [], []
         self.link_sources = {}
+        self.link_maps = {}
         for r in data:
             if r["kind"] == "person":
                 who = label(r["id"])
@@ -154,7 +155,11 @@ class Panel:
                 require(identity not in links, "Repeated supported segment")
                 links.add(identity)
                 self.links.append(link)
+                map_id = r.get("map_id")
+                if map_id is not None:
+                    map_id = label(map_id)
                 self.link_sources[link] = r.get("network")
+                self.link_maps[link] = map_id if map_id is not None else r.get("network")
             elif k == "proposal":
                 a, b = r["origin"], r["target"]
                 require(a != b and {a,b} <= self.people.keys() and self.years[a] >= self.years[b],

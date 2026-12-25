@@ -566,6 +566,26 @@ class SelectCohortTests(unittest.TestCase):
             p_c = Panel.read(out_c / "panel.jsonl")
             self.assertEqual(set(p_c.people), {"S1", "S2", "Mid"})
 
+            # Standalone canonical-registry-v1 panel with source_networks supports panels_any without membership.tsv
+            canon_p = root / "canon_merged.jsonl"
+            canon_recs = [
+                dict(kind="panel", schema=1, name="Canonical", build="GRCh37", min_cm="4", protocol="canonical-registry-v1"),
+                dict(kind="person", id="C1", date="500 CE", mean_ce=500, assay="1240k", review="ok", root=True, reserved=False, source_networks=["steppe"]),
+                dict(kind="person", id="C2", date="500 CE", mean_ce=500, assay="1240k", review="ok", root=True, reserved=False, source_networks=["levant"]),
+            ]
+            canon_p.write_text("".join(json.dumps(r) + "\n" for r in canon_recs), encoding="utf-8")
+            spec_sn = root / "spec_sn.json"
+            spec_sn.write_text(json.dumps({
+                "cohort_schema": 1,
+                "name": "Canonical source_networks filter",
+                "roles": [{"role": "focal", "where": {"panels_any": ["steppe"]}}],
+            }), encoding="utf-8")
+            out_sn = root / "out_sn"
+            self.assertEqual(sc.main(["graph", "--panel", str(canon_p), "--spec", str(spec_sn), "--out", str(out_sn)]), 0)
+            p_sn = Panel.read(out_sn / "panel.jsonl")
+            self.assertEqual(set(p_sn.people), {"C1"})
+            self.assertEqual(p_sn.people["C1"]["source_networks"], ["steppe"])
+
 
 if __name__ == "__main__":
     unittest.main()

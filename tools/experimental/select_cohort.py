@@ -629,6 +629,9 @@ def build_universe(
                     continue
                 if k == "networks":
                     p_set.update(_split_tokens(v))
+                elif k == "source_networks":
+                    p_set.update(_split_tokens(v))
+                    rec[k] = v
                 else:
                     rec[k] = v
             rec["_root"] = bool(gp.get("root", False))

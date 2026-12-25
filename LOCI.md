@@ -56,9 +56,11 @@ Use `--region CHROM FIRST_BP LAST_BP` to retain intersections touching
 an inclusive physical range. The search preserves the full coordinates.
 Use `--max-size 2` or `3` to limit enumeration in dense panels. A
 quartet requires six intervals on one chromosome that intersect in
-both base pairs and cM. Discovery keeps source networks separate, even
-if they use the same genome build. Blank source labels represent the
-panel's own map. A study comparing different maps must reproject the
+both base pairs and cM. Discovery partitions intervals by `map_id`
+when present (falling back to `network`), so overlapping studies on the
+same verified coordinate map can intersect while distinct coordinate
+maps stay separate even on the same genome build. Blank labels represent
+the panel's own map. A study comparing different maps must reproject the
 physical endpoints onto a common map before supplying a combined screen.
 
 ## Supply the evidence and family constraints

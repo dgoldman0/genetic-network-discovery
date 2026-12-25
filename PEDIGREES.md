@@ -76,8 +76,9 @@ Shared relatives and population history can still correlate the paths.
 Inspect `paths.tsv` for every shortest route, its per-arm evidence and longest
 arm intervals in centimorgans. A continuous interval must share a chromosome,
 physical coordinates and at least the panel minimum genetic length all the way
-through. The source network labels must match. Keep maps consistent within
-each source. The references identify one longest intersection. Zero overlap
+through. The coordinate map labels (`map_id`, falling back to `network`)
+must match. Keep maps consistent within each map group. The references
+identify one longest intersection. Zero overlap
 leaves the genetic comparison open. Excluded people and identity holds stay
 excluded. Hiding a pair removes every arm and measured segment for that pair
 before building paths. Observations from outside a release, unresolved

@@ -173,7 +173,7 @@ class TestPoseidonAndMergeTools(unittest.TestCase):
             (cat / "merged.jsonl").write_text(
                 json.dumps({"kind": "person", "id": "PCA0113.SG", "networks": ["medieval_nw_europe"],
                             "site": "Maslomecz (Lublin Voivodeship)", "mean_ce": 300.0}) + "\n"
-                + json.dumps({"kind": "person", "id": "2026_Test_Pkg_ALT0.AG", "networks": ["carpathian_migration"],
+                + json.dumps({"kind": "person", "id": "2026_Test_Pkg_ALT0.AG", "source_networks": ["carpathian_migration"],
                               "site": "OtherSite", "mean_ce": 1300.0}) + "\n",
                 encoding="utf-8",
             )
@@ -234,11 +234,11 @@ class TestPoseidonAndMergeTools(unittest.TestCase):
             self.assertEqual([r["poseidon_id"] for r in ssf_rows], ["PS00", "PS01"])
             self.assertEqual(ssf_rows[0]["run_accession"], "ERR00000")
 
-            # Catalog identity audit caught both alias match (ALT_DUP0 -> ALT_DUP0.AG) and site+grave match (Grave 260 -> PCA0113.SG)
+            # Catalog identity audit caught both alias match (ALT_DUP0 -> ALT_DUP0.AG, source_networks) and site+grave match (Grave 260 -> PCA0113.SG, networks)
             id_audit = _read_tsv(out / "identity_audit.tsv")
-            ps00_hits = {(r["match_type"], r["catalog_id"]) for r in id_audit if r["poseidon_id"] == "PS00"}
-            self.assertIn(("alias_or_master_match", "2026_Test_Pkg_ALT0.AG"), ps00_hits)
-            self.assertIn(("site_skeletal_match", "PCA0113.SG"), ps00_hits)
+            ps00_hits = {(r["match_type"], r["catalog_id"], r["catalog_networks"]) for r in id_audit if r["poseidon_id"] == "PS00"}
+            self.assertIn(("alias_or_master_match", "2026_Test_Pkg_ALT0.AG", "carpathian_migration"), ps00_hits)
+            self.assertIn(("site_skeletal_match", "PCA0113.SG", "medieval_nw_europe"), ps00_hits)
 
             # Trees linter classified known, multi_branch, provisional, and base_in_tree (R2+13500 -> R2)
             lint = {(r["genetic_id"], r["system"]): r for r in _read_tsv(out / "lineage_lint.tsv")}
