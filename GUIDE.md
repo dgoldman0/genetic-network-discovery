@@ -89,7 +89,15 @@ and cannot establish segment boundaries.
 
 Review identity holds, transversion replication, allele balance, and dates
 before exporting accepted pairs into a portable [panel](FORMAT.md#input-panel)
-(`panel.jsonl`) and optional family evidence file (`evidence.jsonl`).
+(`panel.jsonl`) and optional family evidence file (`evidence.jsonl`). Deep
+ancestry structure can distort global mismatch baselines in both directions:
+low-heterozygosity populations such as Mesolithic Western Hunter-Gatherers sit
+well below later European mismatch rates, so a global screen can flag an
+opposite-sex first-degree pair as an identical duplicate while inflating
+unrelated foragers separated by nearly a millennium into apparent close
+relatives. Audit identity holds against genetic sex, skeletal codes, and
+within-ancestry mismatch ratios, and evaluate candidate segments against
+ancestry-matched local peers alongside any global background pool.
 
 ---
 
