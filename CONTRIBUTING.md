@@ -52,6 +52,12 @@ python3 -B adaptive_kinship/__init__.py > adaptive_kinship/implementation.tsv
 OPENBLAS_NUM_THREADS=1 python3 -B -m unittest discover -s adaptive_kinship/tests
 ```
 
+The shared GPU sources in `adaptive_kinship/gpu*` include the kernel in
+`gpu_counts.hip`. For hardware checks, set `ADAPTIVE_TEST_CUDA=1` or
+`ADAPTIVE_TEST_ROCM=1` for the Adaptive Kinship suite, and
+`PRESCREEN_TEST_CUDA=1` or `PRESCREEN_TEST_ROCM=1` for the experimental
+suite. The two callers use different genotype encodings.
+
 Check the three distributions with `python3 -m pip install .`,
 `python3 -m pip install ./genetic_kinship` and
 `python3 -m pip install ./adaptive_kinship` in separate clean environments.

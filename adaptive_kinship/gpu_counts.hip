@@ -1,26 +1,33 @@
 // One bit per marker per plane. Row is the fast dimension so adjacent
 // comparisons read adjacent words. Each ballot packs either 32 or 64 calls.
 struct Calls {
-    unsigned observed;
-    unsigned alt;
+    unsigned first;
+    unsigned second;
 };
+
+#if defined(__CUDACC__) && !defined(__HIP__)
+#define BALLOT(expr) __ballot_sync(0xffffffffu, (expr))
+#else
+#define BALLOT(expr) __ballot(expr)
+#endif
 
 extern "C" __global__ void pack(const unsigned char *g, Calls *out,
                                int rows, int sites) {
     int row = blockIdx.y;
     int col = blockIdx.x * blockDim.x + threadIdx.x;
-    int value = col < sites ? g[(long long)row * sites + col] : 2;
-#if defined(__CUDACC__) && !defined(__HIP__)
-    unsigned observed = __ballot_sync(0xffffffffu, value != 2);
-    unsigned alt = __ballot_sync(0xffffffffu, value == 1);
+#ifdef DIPLOID
+    int value = col < sites ? g[(long long)row * sites + col] : 3;
+    auto first = BALLOT(value & 1);
+    auto second = BALLOT(value & 2);
 #else
-    unsigned long long observed = __ballot(value != 2);
-    unsigned long long alt = __ballot(value == 1);
+    int value = col < sites ? g[(long long)row * sites + col] : 2;
+    auto first = BALLOT(value != 2);
+    auto second = BALLOT(value == 1);
 #endif
     if (col < sites && (col % 32) == 0) {
         int shift = threadIdx.x % warpSize;
         out[(col / 32) * rows + row] = {
-            (unsigned)(observed >> shift), (unsigned)(alt >> shift)
+            (unsigned)(first >> shift), (unsigned)(second >> shift)
         };
     }
 }
@@ -46,9 +53,20 @@ extern "C" __global__ void count_pairs(const Calls *left, const Calls *right,
         for (int i = 0; i < 4; ++i) {
             #pragma unroll
             for (int j = 0; j < 4; ++j) {
-                unsigned shared = a[i].observed & b[j].observed;
+                unsigned different = a[i].second ^ b[j].second;
+#ifdef DIPLOID
+                // Both bits set means missing. Within the shared calls, a
+                // low bit means heterozygous. Even two heterozygotes give
+                // half a mismatch under the random-allele comparison.
+                unsigned shared = ~((a[i].first & a[i].second) |
+                                    (b[j].first & b[j].second));
+                unsigned het = shared & (a[i].first | b[j].first);
+                diff[i][j] += __popc(het) + 2 * __popc(shared & ~het & different);
+#else
+                unsigned shared = a[i].first & b[j].first;
+                diff[i][j] += __popc(shared & different);
+#endif
                 ov[i][j] += __popc(shared);
-                diff[i][j] += __popc(shared & (a[i].alt ^ b[j].alt));
             }
         }
     }
@@ -60,7 +78,11 @@ extern "C" __global__ void count_pairs(const Calls *left, const Calls *right,
             if (r >= q || c >= n) continue;
             long long idx = (long long)r * n + c;
             float total = (first ? 0.f : overlap[idx]) + ov[i][j];
+#ifdef DIPLOID
+            float different = (first ? 0.f : mismatch[idx]) + .5f * diff[i][j];
+#else
             float different = (first ? 0.f : mismatch[idx]) + diff[i][j];
+#endif
             overlap[idx] = total;
             mismatch[idx] = different;
             if (mirror) {

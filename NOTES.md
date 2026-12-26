@@ -59,16 +59,18 @@ On the public 41-panel benchmark, faster decoding shortened the ordinary
 Radeon screen from 312.47 to 217.99 seconds for 93,920,365 pairs. Both
 GPU backends reproduced all 66 NumPy count checks. The complete Radeon
 screen reproduced all five study files. The NVIDIA laptop also matched
-NumPy end to end on a 1,024-profile subset. The installed Adaptive Kinship
-package has separate counting and segment routines.
+NumPy end to end on a 1,024-profile subset.
 
-**Proposed performance study for Adaptive Kinship.** Use a multi-continental
-archive sweep (such as the 19.67M-pair, 6,273-person AADR sweep in
-`adna-cross-site-kinship` Study 49) as a starting workload. Time genome-wide
-screening separately from segment review. For an archive-wide search, process
-pairs in blocks across panel boundaries and retain regional fits: in Study 5,
-regional fits recovered 14 documented pairs missed by the continental fit, and
-the continental fit recovered six missed regionally.
+[Adaptive Kinship 0.3.0](adaptive_kinship/PERFORMANCE.md) shares the GPU
+runtime and counts diploid mismatches in genome-wide and regional windows.
+Loading the same 13,706 profiles and computing all 18 genome-wide matrices
+took 190.92 seconds with Radeon counting, down from 524.15 seconds with
+the previous CPU implementation. The end-to-end stability comparison used
+1,024 profiles. A full archive run through regional fitting and segment
+review remains unmeasured. Preserve both continental and regional fits
+in archive studies. In Study 5 the regional fit recovered 14 documented
+pairs missed by the continental fit, and the continental fit recovered six
+missed regionally.
 
 ### Prototype measurements
 
@@ -88,10 +90,9 @@ the continental fit recovered six missed regionally.
    to assays, marker masks, window definitions, and counting code. Refit
    calibration and recompute dependent scores when the background changes. Keep
    graph traversal on the CPU.
-2. **Bulk counts:** Test optional GPU and NPU integer products in
-   `panels.moments` and `regional.window_stats` for all markers and
-   transversions. Keep frequency weighting and score reductions on the CPU to
-   preserve rounding order.
+2. **Remaining costs:** Measure CPU frequency weighting and the second pass
+   that rebuilds regional factors for segment review. Compare any NPU counting
+   prototype against the same diploid CPU and GPU controls.
 3. **Segment review:** Profile the pairwise HMM and marker resampling
    separately (in Study 6, the 256-person genome-wide screen took 7.00 seconds
    and the exhaustive search took 54.79 seconds). Test GPU batches of

@@ -231,7 +231,7 @@ class PrescreenGlobalTests(unittest.TestCase):
             root = Path(tmp)
             bundle, *_ = _write_synthetic_bundle(root / "bundle", mixed_density=True)
             common = ["--bundle", str(bundle), "--query-bundle", "query_1240k", "--identity-only"]
-            with patch("prescreen_rocm.C.CDLL", side_effect=OSError("no HIP runtime")):
+            with patch("ctypes.CDLL", side_effect=OSError("no HIP runtime")):
                 with self.assertRaisesRegex(RuntimeError, "ROCM_PATH.*--count-backend numpy"):
                     pg.main(common + ["--count-backend", "rocm", "--out", str(root / "missing")])
                 with self.assertRaisesRegex(RuntimeError, "NVIDIA driver.*--count-backend numpy"):

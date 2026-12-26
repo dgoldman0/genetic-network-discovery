@@ -46,6 +46,55 @@ Keep one writer per cache. A background run can measure tens of thousands
 of comparisons even on a panel with few flagged pairs. Pair matrices grow
 quadratically with the number of people.
 
+## GPU counting and regional memory
+
+All four commands use NumPy by default. On Linux, add
+`--count-backend cuda` for NVIDIA or `--count-backend rocm` for AMD.
+For example, this runs the stability check on the synthetic panel above
+with a 512 MiB GPU workspace and a fresh statistics cache.
+
+```sh
+adaptive-kinship stability --roster panel.tsv --archive panel.npz --snp markers.snp \
+    --out results/gpu --moments cache/gpu.npz --workers 4 \
+    --count-backend cuda --gpu-memory-mib 512 --pair-batch-size 65536
+```
+
+The package compiles the supplied kernel on the first visible GPU.
+CUDA requires the NVIDIA driver and NVRTC with its builtins. The loader
+checks the toolkit under `CUDA_PATH` or `CUDA_HOME`, the system library
+paths, `/usr/local/cuda` and NVIDIA's NVRTC wheels. ROCm requires
+`libamdhip64.so` and `libhiprtc.so` in the system library paths or under
+`$ROCM_PATH/lib` (default `/opt/rocm/lib`). An unavailable requested backend
+stops the run. The CPU path needs neither GPU runtime.
+
+The GPU counts shared calls and mismatches for both marker sets. A shared
+site with one or two heterozygous calls contributes half a mismatch.
+The CPU still multiplies the overlap mask by the panel's frequency weights,
+fits the background, selects peers and checks segments. All backends can
+reuse the same `--moments` file for identical inputs. A cache hit skips
+the genome-wide counts. Regional commands still calculate window counts.
+
+Two controls address different memory costs.
+
+* `--gpu-memory-mib` limits the counter's input, packing and result buffers.
+  The default is 2,048 MiB. The counter limits its workspace to half of
+  free device memory at startup even with a larger request. Driver and
+  compiler allocations are additional. Smaller budgets split comparisons
+  into more blocks and can increase transfers.
+* `--pair-batch-size` sets the number of recipient pairs per regional
+  peer-selection and correction batch (default 65,536). The stability,
+  background and first-degree commands accept this setting. For larger
+  screens, stability and background first score all eligible pairs,
+  then rebuild window factors only for the pairs that need segment tests.
+  Background includes the reference sample. Smaller runs keep factors
+  during scoring and select the needed rows directly.
+
+Host memory still depends on the panel. The genome-wide statistics alone
+take `72 × N²` bytes for `N` primary profiles. The panel, model fit, sparse
+peer lists, window products, 24-window score sums and retained factors
+also use host memory. The [public benchmark](https://github.com/dgoldman0/genetic-network-discovery/blob/main/adaptive_kinship/PERFORMANCE.md) gives measured
+costs and checks against the previous CPU implementation.
+
 ## Prepare the panel
 
 * Supply a tab-separated roster with `genetic_id` and `master_id`. Each assay
@@ -189,9 +238,26 @@ fit, calls = adaptive.run(panel, Path("results/new-screen"))
 print(IMPLEMENTATION, len(calls))
 ```
 
+To use the GPU for the same panel, pass a diploid counter to the screen.
+
+```python
+from adaptive_kinship import gpu
+
+with gpu.counter("cuda", 512) as device:
+    fit, calls = adaptive.run(panel, Path("results/gpu-screen"), counter=device)
+```
+
+`panels.moments` and `regional.regional_fit` also accept `counter=device`.
+The latter returns factors for all requested pairs by default. Supply
+`retain=lambda data: data["trigger"]` to keep just the triggered rows.
+Then `factor_pairs` maps compact factor rows back to the original pair
+indices.
+
 The command copies `implementation.tsv` to each output directory. Its
-SHA-256 digest identifies the Python and native sources. The package
-derives from the [archived adaptive screen](https://github.com/dgoldman0/adna-cross-site-kinship/tree/4a68a9e15f4f22676a75760375e699677a86081b/03_adaptive_kinship).
+SHA-256 digest identifies the Python, C, C++ and GPU sources. Replay
+requires the original implementation. Upgrading from 0.2.0 preserves the
+moments cache format and starts a separate set of background checkpoints.
+The package derives from the [archived adaptive screen](https://github.com/dgoldman0/adna-cross-site-kinship/tree/4a68a9e15f4f22676a75760375e699677a86081b/03_adaptive_kinship).
 The historical pilot digest in the stability method table identifies the
 origin of the two-state segment model. Both the model and the marker
 selection code run from this installation. The pairwise pedigree functions

@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from . import adaptive, first_degree as model, panels, regional, segment, stability
+from . import adaptive, first_degree as model, gpu, panels, regional, segment, stability
 
 KEY = "id1 id2 analysis mode".split()
 SCORES = "markers log_siblings log_parent_child delta favored strength".split()
@@ -183,10 +183,15 @@ def export(folder, args):
     pairs = requested(p, args.pair)
     regions = masks(p, args.roh)
     grid = model.grid(p)
-    sums = panels.moments(p, args.cache)
-    result = adaptive.cross_fit(sums)
-    adaptive.apply_quality(result, p.rows)
-    valid = [pair for pair in pairs if result.reason[pair] == 0]
+    with gpu.counter(args.count_backend, args.gpu_memory_mib) as device:
+        sums = panels.moments(p, args.cache, counter=device)
+        result = adaptive.cross_fit(sums)
+        adaptive.apply_quality(result, p.rows)
+        valid = [pair for pair in pairs if result.reason[pair] == 0]
+        if valid:
+            with TemporaryDirectory() as tmp:
+                data, _ = regional.regional_fit(p, sums, result, regional.compiler(tmp), pairs=valid,
+                                                batch_size=args.pair_batch_size, counter=device)
     with TemporaryDirectory() as tmp, ExitStack() as stack:
         tables = {}
         for name, fields in TABLES.items():
@@ -201,7 +206,6 @@ def export(folder, args):
         backgrounds = {}
         if valid:
             calls, _, _ = adaptive.inspect_pairs(p, result, tmp, valid)
-            data, _ = regional.regional_fit(p, sums, result, regional.compiler(tmp), pairs=valid)
             for k, (pair, call) in enumerate(zip(valid, calls)):
                 if call["call"] != "check_identity":
                     backgrounds[pair] = regional_background(p, result, data, engines[0], k, pair)

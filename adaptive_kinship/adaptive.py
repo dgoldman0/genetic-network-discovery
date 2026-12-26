@@ -237,9 +237,9 @@ def output_headers(metrics):
                        "k1_alt k1_ref scale_bg tract_llr mean_post1").split()}
 
 
-def run(panel: Panel, out, cache=None, pairs=None):
+def run(panel: Panel, out, cache=None, pairs=None, *, counter=None):
     out.mkdir(exist_ok=True, parents=True)
-    stats = moments(panel, cache)
+    stats = moments(panel, cache, counter=counter)
     print("People, markers, transversions", len(panel.rows), len(panel.hs), panel.tv.sum(), flush=True)
     result = cross_fit(stats)
     apply_quality(result, panel.rows)

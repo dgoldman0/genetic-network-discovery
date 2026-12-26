@@ -1,6 +1,11 @@
-# Genetic Network Discovery 0.8.2, Genetic Kinship 0.2.3 and Adaptive Kinship 0.2.0
+# Genetic Network Discovery 0.8.2, Genetic Kinship 0.2.3 and Adaptive Kinship 0.3.0
 
-Adaptive Kinship now compares full siblings with a parent and child for
+Adaptive Kinship expands packed genotypes faster and supports optional
+NVIDIA CUDA and AMD ROCm counting. Regional screens process pairs in
+batches and keep window factors for the comparisons sent to segment
+review. The CPU remains the default.
+
+Adaptive Kinship compares full siblings with a parent and child for
 pairs that already have first-degree evidence. The experimental report
 shows how the comparison changes with marker choice, error assumptions
 and externally supplied runs of homozygosity. Screening thresholds,
@@ -22,7 +27,7 @@ python3 -m venv .venv
 . .venv/bin/activate
 python3 -m pip install packages/genetic_network_discovery-0.8.2-py3-none-any.whl \
     packages/genetic_kinship-0.2.3-py3-none-any.whl \
-    packages/adaptive_kinship-0.2.0-py3-none-any.whl
+    packages/adaptive_kinship-0.3.0-py3-none-any.whl
 python3 -m pip check
 genetic-network --version
 genetic-network-pedigrees --version

@@ -107,27 +107,63 @@ def load_panel(roster, archive, snp):
     cm = np.array(cm)
     if np.any(np.diff(chrom) < 0) or not np.isfinite(cm).all():
         raise ValueError("Map must be chromosome sorted with finite genetic positions")
-    # Decode one person at a time. Avoid an extra panel-sized integer array.
-    lut = ((np.arange(256)[:, None] >> np.array([6, 4, 2, 0])) & 3).astype(np.uint8)
+    # Copy four adjacent diploid codes per lookup. The word is only a
+    # transport unit, so viewing it as bytes restores the original order.
+    shifts = np.array([6, 4, 2, 0], dtype=np.uint8)
+    codes = (np.arange(256, dtype=np.uint8)[:, None] >> shifts) & 3
+    words = codes.view(np.uint32).ravel()
+    scratch = np.empty(packed.shape[1], np.uint32)
+    decoded = scratch.view(np.uint8)
+    cuts = np.flatnonzero(np.diff(markers) != 1) + 1
+    spans = []
+    if len(markers) and len(cuts) < 64:
+        bounds = [0, *cuts.tolist(), len(markers)]
+        spans = [(slice(lo, hi), slice(markers[lo], markers[hi-1] + 1))
+                 for lo, hi in zip(bounds, bounds[1:])]
     g = np.empty((len(keep), len(marker)), dtype=np.uint8)
     n = np.zeros(len(marker), np.int32)
     dose = np.zeros(len(marker), np.int32)
     for j, row in enumerate(keep):
-        x = lut[packed[row]].reshape(-1)[markers]
-        g[j] = x
+        np.take(words, packed[row], out=scratch, mode="clip")
+        x = g[j]
+        if spans:
+            for dst, src in spans:
+                x[dst] = decoded[src]
+        else:
+            np.take(decoded, markers, out=x, mode="clip")
         n += x != 3
-        dose += np.where(x == 3, 0, x)
+        dose += x
+    # Remove the contribution of missing codes once, after summing rows.
+    dose -= 3 * (len(keep) - n)
+    del packed
     freq = dose / (2 * np.maximum(n, 1))
     hs = 2 * freq * (1 - freq)
     use = (n >= floor) & (hs >= 0.02)
     if set(chrom[use]) != set(range(1, 23)):
         raise ValueError("Insufficient data on one or more autosomes")
-    return Panel(rows, np.ascontiguousarray(g[:, use]), chrom[use], cm[use],
+    if not use.all():
+        g = np.take(g, np.flatnonzero(use), axis=1, mode="clip")
+    return Panel(rows, g, chrom[use], cm[use],
                  np.array(tv)[use], freq[use], hs[use], floor, sources,
                  np.array(positions, dtype=np.int32)[use])
 
 
-def moments(panel, cache=None):
+def statistics(x, hs, counter=None):
+    """Count shared calls and diploid mismatches, retaining CPU weighting."""
+    m = (x != 3).astype(np.float32)
+    h = hs.astype(np.float32)
+    if counter is None or not x.shape[1]:
+        y = np.where(x != 3, x, 0).astype(np.float32) * .5
+        a = y @ m.T
+        overlap, mismatch = m @ m.T, a + a.T - 2*(y @ y.T)
+    else:
+        if not counter.diploid:
+            raise ValueError("Adaptive Kinship requires a diploid counter")
+        overlap, mismatch = counter(x, x)
+    return overlap, mismatch, (m*h) @ m.T
+
+
+def moments(panel, cache=None, *, counter=None):
     """Shape is 3 folds x 2 marker sets x (overlap, mismatch, expectation) x people x people."""
     key = panel.fingerprint()
     if cache and cache.exists():
@@ -145,14 +181,10 @@ def moments(panel, cache=None):
             sl = slice(t, min(t+16384, end))
             for mode, mask in enumerate((slice(None), panel.tv[sl])):
                 x = panel.g[:, sl][:, mask]
-                m = (x != 3).astype(np.float32)
-                y = np.where(x != 3, x, 0).astype(np.float32) * 0.5
-                h = panel.hs[sl][mask].astype(np.float32)
                 s = sums[(c-1) % 3, mode]
-                s[0] += m @ m.T
-                a = y @ m.T
-                s[1] += a + a.T - 2*(y @ y.T)
-                s[2] += (m*h) @ m.T
+                for k, matrix in enumerate(statistics(x, panel.hs[sl][mask], counter)):
+                    s[k] += matrix
+                del matrix
     if cache:
         cache.parent.mkdir(exist_ok=True, parents=True)
         with cache.open("xb") as target:

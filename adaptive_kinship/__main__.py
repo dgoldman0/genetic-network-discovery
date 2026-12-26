@@ -5,7 +5,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from . import IMPLEMENTATION, __version__
-from . import adaptive, background, first_degree_review, panels, stability
+from . import adaptive, background, first_degree_review, gpu, panels, regional, stability
 
 
 def parser():
@@ -27,6 +27,13 @@ def parser():
         mode.add_argument("--snp", required=True, type=Path, help="Ordered GRCh37 marker map")
         mode.add_argument("--out", required=True, type=Path, help="Fresh directory of result tables")
         mode.add_argument("--replay", action="store_true", help="Compare with existing tables in --out")
+        mode.add_argument("--count-backend", choices=("numpy", "cuda", "rocm"), default="numpy",
+                          help="Compute overlaps and diploid mismatches on CPU, NVIDIA or AMD")
+        mode.add_argument("--gpu-memory-mib", type=int,
+                          help="GPU workspace cap in MiB (default 2048, at most half of free device memory)")
+    for mode in (repeat, peers, first):
+        mode.add_argument("--pair-batch-size", type=int, default=regional.PAIR_BATCH,
+                          help="Recipient pairs per regional correction batch (default %(default)s)")
     for mode in (screen, repeat, first):
         mode.add_argument("--moments", dest="cache", type=Path, help="Optional reusable statistics NPZ")
     for mode in (repeat, peers):
@@ -40,6 +47,10 @@ def parser():
 
 
 def run(args):
+    if args.gpu_memory_mib is not None and (args.gpu_memory_mib < 1 or args.count_backend == "numpy"):
+        raise ValueError("--gpu-memory-mib requires a GPU backend and a positive size")
+    if not 1 <= getattr(args, "pair_batch_size", 1) < 2**31 // regional.LIMIT:
+        raise ValueError("Invalid --pair-batch-size")
     out = args.out.resolve()
     if args.cache:
         cache = args.cache.resolve()
@@ -62,7 +73,8 @@ def run(args):
         with TemporaryDirectory() as tmp:
             dest = Path(tmp) if args.replay else out
             pairs = dest / "all_pairs.tsv" if args.all_pairs else None
-            adaptive.run(panel, dest, args.cache, pairs)
+            with gpu.counter(args.count_backend, args.gpu_memory_mib) as device:
+                adaptive.run(panel, dest, args.cache, pairs, counter=device)
             if args.replay:
                 if (out / "all_pairs.tsv").exists() != args.all_pairs:
                     raise ValueError("Replay requires the original --all-pairs setting")
@@ -86,7 +98,7 @@ def main(argv=None):
     args = command.parse_args(argv)
     try:
         run(args)
-    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
+    except (OSError, ValueError, KeyError, RuntimeError, subprocess.CalledProcessError) as exc:
         command.error(str(exc))
 
 

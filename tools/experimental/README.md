@@ -213,10 +213,13 @@ on Linux to run the overlap and mismatch counts on the first visible GPU.
 | `--count-backend cuda` | NVIDIA driver (`libcuda.so.1`) and CUDA runtime compiler (`libnvrtc.so` and its builtins). The loader checks `$CUDA_PATH/lib64`, `$CUDA_HOME/lib64`, the system loader, `/usr/local/cuda/lib64` and NVIDIA's NVRTC wheels. |
 | `--count-backend rocm` | AMD HIP runtime and compiler (`libamdhip64.so` and `libhiprtc.so`) in `$ROCM_PATH/lib` (default `/opt/rocm/lib`) or the system loader. |
 
-Keep `prescreen_gpu.py`, `prescreen_counts.hip` and the chosen adapter
-(`prescreen_cuda.py` or `prescreen_rocm.py`) beside the script. Both adapters
-use Python's `ctypes` and compile the same kernel once per screen. An explicit
-GPU request stops on a runtime or compiler error.
+Keep `prescreen_gpu.py` and the chosen adapter (`prescreen_cuda.py` or
+`prescreen_rocm.py`) beside the script. GPU mode uses the shared runtime
+in the checkout's `adaptive_kinship/` directory. For a separate copy of
+the scripts, install Adaptive Kinship 0.3.0 or copy its four `gpu*` sources
+into an adjacent `adaptive_kinship/` directory. The runtime uses Python's
+`ctypes` and compiles the pseudo-haploid variant of the kernel once per
+screen. An explicit GPU request stops on a runtime or compiler error.
 
 The kernel packs 32 markers per word. For each pair it counts positions
 called in both profiles and positions where the alleles differ within that

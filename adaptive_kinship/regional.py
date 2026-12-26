@@ -8,12 +8,13 @@ from scipy.sparse import csr_matrix
 from scipy.spatial.distance import cdist
 
 from .adaptive import passes, screen_mask
-from .panels import ROOT
+from .panels import ROOT, statistics
 
 WIDTH = 10.
 LIMIT = 16
 MIN_COMPARISONS = 6
 PRIOR = 500.
+PAIR_BATCH = 65536
 
 
 def compiler(directory):
@@ -59,19 +60,30 @@ def similarity(result, sums, held):
     return components, match
 
 
-def select(func, i, j, family, match):
+def _prepare(i, j, family, match):
     n = len(family)
     if (not 1 <= n < 46340 or match.shape != (n, n) or family.shape != (n,)
-            or i.shape != j.shape or i.ndim != 1 or len(i)*LIMIT >= 2**31
+            or i.shape != j.shape or i.ndim != 1
             or any(x.dtype.kind not in "iu" for x in (family, i, j))
             or np.any(family < 0) or np.any(family >= n) or np.any(i >= j)
             or np.any(i < 0) or np.any(j >= n) or not np.isfinite(match).all()):
         raise ValueError("Invalid pair or component indices")
     order = np.argsort(-match, axis=1, kind="stable").astype(np.int32)
+    return order, np.ascontiguousarray(match, np.float32)
+
+
+def select(func, i, j, family, match):
+    return _select(func, i, j, family, *_prepare(i, j, family, match))
+
+
+def _select(func, i, j, family, order, match):
+    n = len(family)
+    if len(i)*LIMIT >= 2**31:
+        raise ValueError("Too many recipient pairs in one batch")
     donors = np.zeros((len(i), LIMIT), np.int32)
     weights = np.zeros_like(donors, dtype=np.float32)
     rc = func(n, len(i), LIMIT, *(np.ascontiguousarray(x, np.int32) for x in (i, j, family, order)),
-              np.ascontiguousarray(match, np.float32), donors, weights)
+              match, donors, weights)
     if rc:
         raise MemoryError("Peer selection")
     return donors, weights
@@ -89,30 +101,145 @@ def peer_matrix(func, i, j, components, match):
     return keys//n, keys%n, matrix
 
 
-def window_stats(panel, w, mode, rows=slice(None)):
+def window_stats(panel, w, mode, rows=slice(None), *, counter=None):
     _, _, lo, hi = w
     mask = panel.tv[lo:hi] if mode else slice(None)
-    g = panel.g[rows, lo:hi][:, mask]
-    m = (g != 3).astype(np.float32)
-    y = np.where(g != 3, g, 0).astype(np.float32) * .5
-    h = panel.hs[lo:hi][mask].astype(np.float32)
-    a = y @ m.T
-    return m @ m.T, a + a.T - 2*(y @ y.T), (m*h) @ m.T
+    return statistics(panel.g[rows, lo:hi][:, mask], panel.hs[lo:hi][mask], counter)
 
 
-def correction(peers, count, mismatch, expected):
-    """All arrays except the sparse weights are donor pair by window."""
+def _residuals(count, mismatch, expected):
     supported = (count >= 30).astype(np.float32)
-    unweighted = csr_matrix((np.ones_like(peers.data), peers.indices, peers.indptr), shape=peers.shape)
-    use = unweighted @ supported >= MIN_COMPARISONS
     bound = .25*expected
     residual = np.clip(mismatch-expected, -bound, bound)
-    change = (peers @ (supported*residual))/(PRIOR + peers @ (supported*expected))
+    return supported, supported*residual, supported*expected
+
+
+def _correct(peers, supported, residual, expected):
+    unweighted = csr_matrix((np.ones_like(peers.data), peers.indices, peers.indptr), shape=peers.shape)
+    use = unweighted @ supported >= MIN_COMPARISONS
+    change = (peers @ residual)/(PRIOR + peers @ expected)
     change[~use] = 0.
     return change, use
 
 
-def regional_fit(panel, sums, result, func, *, pairs=None):
+def correction(peers, count, mismatch, expected):
+    """All arrays except the sparse weights are donor pair by window."""
+    return _correct(peers, *_residuals(count, mismatch, expected))
+
+
+def _peer_batches(func, i, j, family, match, batch_size, targeted):
+    """Sort once per fold. Preserve the native donor order within each row."""
+    n = len(family)
+    order, match = _prepare(i, j, family, match)
+    batches = []
+    included = np.zeros(n, bool)
+    for start in range(0, len(i), batch_size):
+        sl = slice(start, start+batch_size)
+        donors, weights = _select(func, i[sl], j[sl], family, order, match)
+        used = weights > 0
+        codes = donors[used]
+        indptr = np.r_[0, np.cumsum(used.sum(axis=1))].astype(np.int32)
+        batches.append((sl, weights[used], codes, indptr))
+        if targeted:
+            included[codes//n] = included[codes%n] = True
+
+    # Named reviews retain the same reduced row set across all batches.
+    rows = slice(None)
+    size = n
+    if targeted:
+        included[i] = included[j] = True
+        rows = np.flatnonzero(included)
+        size = len(rows)
+        remap = np.empty(n, np.int32)
+        remap[rows] = np.arange(size)
+        i, j = remap[i], remap[j]
+    # Routed pairs often use only a few of the possible donors. Keep the
+    # full matrix product for reproducible BLAS rounding, then gather just
+    # the donor entries needed for correction.
+    donor_rows = None
+    columns = size*size
+    if len(i)*LIMIT < columns//4:
+        donor_rows = np.unique(np.concatenate([block[2] for block in batches]))
+        columns = len(donor_rows)
+    for k, (sl, weights, codes, indptr) in enumerate(batches):
+        if donor_rows is not None:
+            codes = np.searchsorted(donor_rows, codes).astype(np.int32)
+        elif targeted:
+            codes = remap[codes//n]*size + remap[codes%n]
+        batches[k] = sl, csr_matrix((weights, codes, indptr), shape=(len(i[sl]), columns))
+    if donor_rows is not None:
+        a, b = divmod(donor_rows, n)
+        donor_rows = (remap[a], remap[b]) if targeted else (a, b)
+    return rows, i, j, batches, donor_rows
+
+
+def _window_changes(matrices, pred, batches, size, donor_rows):
+    # The original donor expectations were rounded to float32 before
+    # correction. Recipient expectations retain their float64 precision.
+    if donor_rows is None:
+        count, mismatch, raw = matrices
+        expected = raw.copy()
+    else:
+        count, mismatch, expected = (mat[donor_rows] for mat in matrices)
+        pred = pred[donor_rows]
+    expected *= pred
+    inputs = _residuals(count.ravel(), mismatch.ravel(), expected.ravel())
+    change = np.empty(size, np.float32)
+    supported = np.empty(size, bool)
+    for sl, peers in batches:
+        change[sl], supported[sl] = _correct(peers, *inputs)
+    return change, supported
+
+
+def _fold(panel, sums, result, func, windows, held, i, j, batch_size, counter,
+          targeted, factor, delta, report):
+    family, match = similarity(result, sums, held)
+    rows, ti, tj, batches, donor_rows = _peer_batches(func, i, j, family, match, batch_size, targeted)
+    del match
+    wi = [k for k, w in enumerate(windows) if (w[0]-1)%3 == held]
+    for mode in range(2):
+        pred = result.predictions[held, mode]
+        if targeted:
+            pred = pred[np.ix_(rows, rows)]
+        # Keep the original 24-window float64 sum order. Only one window's
+        # genotype products and corrections are live at a time.
+        for start in range(0, len(wi), 24):
+            chunk = wi[start:start+24]
+            terms = np.empty((len(i), len(chunk)), float) if delta is not None else None
+            for t, k in enumerate(chunk):
+                matrices = window_stats(panel, windows[k], mode, rows, counter=counter)
+                change, supported = _window_changes(matrices, pred, batches, len(i), donor_rows)
+                if factor is not None:
+                    factor[mode, :, k] = 1. + change
+                if delta is not None:
+                    expected = matrices[2][ti, tj]*pred[ti, tj]
+                    terms[:, t] = expected*change
+                    good = matrices[0][ti, tj] >= 30
+                    err = (matrices[1][ti, tj]-expected)/np.maximum(expected, 1e-10)
+                    residual = err[good]
+                    d = change[good]
+                    c, bin_id, lo, hi = windows[k]
+                    report.append(dict(held=held, markers=("all", "tv")[mode], chrom=c,
+                        start_cm=bin_id*int(WIDTH), sites=int(panel.tv[lo:hi].sum()) if mode else hi-lo,
+                        evaluated=len(d), supported=int(supported[good].sum()),
+                        abs_change=round(float(np.abs(d).sum(dtype=float)), 8),
+                        squared_base=round(float(np.sum(residual**2)), 8),
+                        squared_regional=round(float(np.sum((residual-d)**2)), 8)))
+                del matrices
+            if delta is not None:
+                delta[mode] += terms.sum(axis=1)
+            del terms
+
+
+def regional_fit(panel, sums, result, func, *, pairs=None, batch_size=PAIR_BATCH,
+                 counter=None, retain=None):
+    """Score every eligible pair. An optional selector keeps only needed factors.
+
+    Without a selector the Python interface returns the original dense factor
+    array. Production stability and background runs select after scoring.
+    """
+    if not 1 <= batch_size < 2**31 // LIMIT:
+        raise ValueError("Invalid regional pair batch size")
     windows, index = intervals(panel)
     if pairs is None:
         i, j = np.where(np.triu(result.reason == 0, 1))
@@ -123,57 +250,36 @@ def regional_fit(panel, sums, result, func, *, pairs=None):
             raise ValueError("Regional comparisons require scorable pairs in roster order")
     if not len(i):
         raise ValueError("No scorable pairs")
-    # Rows of the dense arrays are only the previously scorable pairs.
-    factor = np.ones((2, len(i), len(windows)), np.float32)
+    factor = None
+    if retain is None or pairs is not None or len(i) <= batch_size:
+        factor = np.empty((2, len(i), len(windows)), np.float32)
     delta = np.zeros((2, len(i)))
     report = []
     for held in range(3):
-        wi = [k for k, w in enumerate(windows) if (w[0]-1)%3 == held]
-        family, match = similarity(result, sums, held)
-        a, b, peers = peer_matrix(func, i, j, family, match)
-        # Select peers in the full panel. For a targeted review only the
-        # endpoints and their selected peers need window statistics.
-        rows = slice(None)
-        di, dj, ti, tj = a, b, i, j
-        if pairs is not None:
-            rows = np.unique(np.concatenate((a, b, i, j)))
-            di, dj, ti, tj = (np.searchsorted(rows, x) for x in (a, b, i, j))
-        print("Held", held, "recipient pairs", len(i), "distinct comparison pairs", len(a), flush=True)
-        for mode in range(2):
-            pred = result.predictions[held, mode]
-            for start in range(0, len(wi), 24):
-                chunk = wi[start:start+24]
-                donors = np.empty((3, len(a), len(chunk)), dtype=np.float32)
-                targets = np.empty((3, len(i), len(chunk)), dtype=np.float32)
-                for t, k in enumerate(chunk):
-                    for f, matrix in enumerate(window_stats(panel, windows[k], mode, rows)):
-                        donors[f, :, t] = matrix[di, dj]
-                        targets[f, :, t] = matrix[ti, tj]
-                donors[2] *= pred[a, b, None]
-                change, supported = correction(peers, *donors)
-                expected = targets[2]*pred[i, j, None]
-                delta[mode] += np.sum(expected*change, axis=1)
-                factor[mode][:, chunk] = 1. + change
-                # Evaluate both fits on the exact same windows, including fallbacks.
-                ok = targets[0] >= 30
-                err = (targets[1]-expected)/np.maximum(expected, 1e-10)
-                for t, k in enumerate(chunk):
-                    c, bin_id, lo, hi = windows[k]
-                    good = ok[:, t]
-                    residual = err[good, t]
-                    d = change[good, t]
-                    active = supported[good, t]
-                    report.append(dict(held=held, markers=("all", "tv")[mode], chrom=c,
-                        start_cm=bin_id*int(WIDTH), sites=int(panel.tv[lo:hi].sum()) if mode else hi-lo,
-                        evaluated=len(d), supported=int(active.sum()),
-                        abs_change=round(float(np.abs(d).sum(dtype=float)), 8),
-                        squared_base=round(float(np.sum(residual**2)), 8),
-                        squared_regional=round(float(np.sum((residual-d)**2)), 8)))
+        _fold(panel, sums, result, func, windows, held, i, j, batch_size, counter,
+              pairs is not None, factor, delta, report)
     observed = sums[:, :, 1].sum(axis=0, dtype=float)[:, i, j]
     base = (sums[:, :, 2]*result.predictions).sum(axis=0)[:, i, j]
     expected = base+delta
     ratio = observed/expected
     z = (1-ratio)/np.sqrt(.70/np.maximum(expected, 1)+result.variance[:, i, j])
-    return dict(i=i, j=j, factor=factor, index=index, ratio=ratio, z=z,
-                trigger=passes(z, ratio), original=screen_mask(result)[i, j],
-                expected_ratio=expected/base), report
+    data = dict(i=i, j=j, index=index, ratio=ratio, z=z, trigger=passes(z, ratio),
+                original=screen_mask(result)[i, j], expected_ratio=expected/base)
+    if retain is not None:
+        mask = np.asarray(retain(data))
+        if mask.shape != i.shape or mask.dtype != bool:
+            raise ValueError("Expected one boolean per regional pair")
+        keep = np.flatnonzero(mask)
+        data["factor_pairs"] = keep
+        if factor is None:
+            # Recompute only the routed corrections. Keep the original
+            # matrix geometry so the weighted CPU products round identically.
+            factor = np.empty((2, len(keep), len(windows)), np.float32)
+            if len(keep):
+                for held in range(3):
+                    _fold(panel, sums, result, func, windows, held, i[keep], j[keep],
+                          batch_size, counter, False, factor, None, None)
+        else:
+            factor = np.ascontiguousarray(factor[:, keep])
+    data["factor"] = factor
+    return data, report

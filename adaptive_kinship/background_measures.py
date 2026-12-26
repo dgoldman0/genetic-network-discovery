@@ -41,7 +41,9 @@ def plan(p, data, fixed=()):
 def fingerprint(p, result, data):
     h = hashlib.sha256((p.fingerprint() + IMPLEMENTATION).encode())
     for arr in (result.overlap, result.adjustment, result.predictions, result.reason, data["i"],
-                data["j"], data["index"], data["factor"], data["ratio"]):
+                data["j"], data["index"], data.get("factor_pairs"), data["factor"], data["ratio"]):
+        if arr is None:  # The dense Python interface uses the original pair order.
+            continue
         h.update(str((arr.shape, arr.dtype)).encode())
         h.update(np.ascontiguousarray(arr).view(np.uint8))
     return h.hexdigest()

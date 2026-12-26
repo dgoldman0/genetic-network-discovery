@@ -10,6 +10,7 @@ from .adaptive import apply_quality, cross_fit
 from .background_measures import CAP, SEED, measure, plan
 from .background_peers import LIMIT, compile_peers, select
 from .background_reads import FIELDS, describe, load_counts
+from .gpu import counter
 from .panels import ROOT, digest, load_panel, moments, read, write
 from .regional import compiler, regional_fit
 from .stability_rules import DRAWS, MAJORITY
@@ -141,15 +142,18 @@ def compare_backgrounds(name, rows, arrays, rates):
 
 def public_data(args):
     p = load_panel(args.roster, args.archive, args.snp)
-    sums = moments(p, args.cache/"panel"/(p.fingerprint()+".moments.npz"))
-    result = cross_fit(sums)
-    apply_quality(result, p.rows)
-    if not np.any(np.triu(result.reason == 0, 1)):
-        empty = np.empty(0, np.int64)
-        data = dict(i=empty, j=empty, z=np.empty((2, 0)), trigger=np.zeros(0, bool))
-        return (p, result, data, plan(p, data), {}, []), sums
-    with tempfile.TemporaryDirectory() as tmp:
-        data, _ = regional_fit(p, sums, result, compiler(tmp))
+    with counter(args.count_backend, args.gpu_memory_mib) as device:
+        sums = moments(p, args.cache/"panel"/(p.fingerprint()+".moments.npz"), counter=device)
+        result = cross_fit(sums)
+        apply_quality(result, p.rows)
+        if not np.any(np.triu(result.reason == 0, 1)):
+            empty = np.empty(0, np.int64)
+            data = dict(i=empty, j=empty, z=np.empty((2, 0)), trigger=np.zeros(0, bool))
+            return (p, result, data, plan(p, data), {}, []), sums
+        with tempfile.TemporaryDirectory() as tmp:
+            data, _ = regional_fit(p, sums, result, compiler(tmp), counter=device,
+                                   batch_size=args.pair_batch_size,
+                                   retain=lambda d: np.logical_or.reduce(plan(p, d)))
     masks = plan(p, data)
     records = measure("panel", p, result, data, masks, args.workers, args.cache)
     return (p, result, data, masks, records, []), sums

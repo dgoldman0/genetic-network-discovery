@@ -11,6 +11,7 @@ import numpy as np
 
 from .adaptive import apply_quality, cross_fit, profile, segment_disposition
 from .location import MINIMUM, audit, coincident
+from .gpu import counter
 from .panels import ROOT, digest, load_panel, moments, write
 from .regional import compiler, regional_fit
 from .segment import compile_hmm, run_pair_hmm
@@ -111,9 +112,15 @@ def inspect(k, *, background=False):
     scales = result.adjustment[:, i, j]
     tv = int(result.overlap[1, i, j])
     sampler = Selection(lib, select)
+    factor_row = k
+    if "factor_pairs" in data:
+        keys = data["factor_pairs"]
+        factor_row = np.searchsorted(keys, k)
+        if factor_row == len(keys) or keys[factor_row] != k:
+            raise ValueError("Missing regional factors for selected pair")
 
     def markers(mode, c, start, end, indices):
-        factor = data["factor"][int(mode == "tv"), k, data["index"][start:end][indices]]
+        factor = data["factor"][int(mode == "tv"), factor_row, data["index"][start:end][indices]]
         return np.ascontiguousarray(hs[start:end][indices]*factor, np.float32)
 
     def run(arm, draw):
@@ -215,16 +222,20 @@ def summarize(name, tag, rows, possible, scored, flags, complete):
 def public(args):
     """Fit the combined model from public inputs with no reference or pair list."""
     p = load_panel(args.roster, args.archive, args.snp)
-    sums = moments(p, args.cache)
-    result = cross_fit(sums)
-    apply_quality(result, p.rows)
     possible = len(p.rows)*(len(p.rows)-1)//2
-    scored = int(np.triu(result.reason == 0, 1).sum())
+    with counter(args.count_backend, args.gpu_memory_mib) as device:
+        sums = moments(p, args.cache, counter=device)
+        result = cross_fit(sums)
+        apply_quality(result, p.rows)
+        scored = int(np.triu(result.reason == 0, 1).sum())
+        if scored:
+            with tempfile.TemporaryDirectory() as tmp:
+                data, _ = regional_fit(p, sums, result, compiler(tmp), counter=device,
+                                       batch_size=args.pair_batch_size, retain=lambda d: d["trigger"])
+    # Release device buffers and context before forking segment workers.
     batch = []
     if scored:
-        with tempfile.TemporaryDirectory() as tmp:
-            data, _ = regional_fit(p, sums, result, compiler(tmp))
-        selected = np.flatnonzero(data["trigger"]).tolist()
+        selected = data["factor_pairs"].tolist()
         batch = execute("panel", p, result, data, selected, args.workers, args.replay)
     rows = [r for r, _, _, _ in batch]
     flags = sum(r["original"] in ("segment", "genome") for r in rows)
