@@ -10,8 +10,13 @@ extern "C" __global__ void pack(const unsigned char *g, Calls *out,
     int row = blockIdx.y;
     int col = blockIdx.x * blockDim.x + threadIdx.x;
     int value = col < sites ? g[(long long)row * sites + col] : 2;
+#if defined(__CUDACC__) && !defined(__HIP__)
+    unsigned observed = __ballot_sync(0xffffffffu, value != 2);
+    unsigned alt = __ballot_sync(0xffffffffu, value == 1);
+#else
     unsigned long long observed = __ballot(value != 2);
     unsigned long long alt = __ballot(value == 1);
+#endif
     if (col < sites && (col % 32) == 0) {
         int shift = threadIdx.x % warpSize;
         out[(col / 32) * rows + row] = {

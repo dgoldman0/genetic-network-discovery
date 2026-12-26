@@ -17,6 +17,8 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
 import prescreen_global as pg
+import prescreen_cuda
+import prescreen_gpu
 import prescreen_rocm
 
 
@@ -165,6 +167,65 @@ def _read_tsv(path: Path) -> list[dict[str, str]]:
 
 
 class PrescreenGlobalTests(unittest.TestCase):
+    def test_decode_all_packed_bytes_and_seeded_heterozygotes(self):
+        # Exercise the contiguous, small number of runs and fragmented paths.
+        # The last byte is partial and the skipped profile contains only hets.
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ids = np.array(list("ABCDE"))
+            (root / "panel.tsv").write_text(
+                "genetic_id\tmaster_id\trole\n" + "".join(
+                    f"{g}\t{g}\t{'OTHER' if g == 'B' else 'PRIMARY'}\n" for g in ids
+                ), encoding="utf-8")
+            packed = np.tile(np.arange(256, dtype=np.uint8), (5, 1))
+            packed[1] = 0x55
+            packed[2] = packed[2, ::-1]
+            packed[3:] = 0xFF
+            packed[:, -1] = (packed[:, -1] & 0xC0) | 0x15
+            np.savez(root / "panel.npz", genetic_id=ids, packed_mat=packed)
+            for stride in (0, 251, 3):
+                keep = [i for i in range(1021) if not stride or i % stride]
+                (root / "markers.snp").write_text("".join(
+                    f"s{i} {1 if not stride or i % stride else 23} 0 {i+1} A C\n"
+                    for i in range(1021)), encoding="utf-8")
+                for policy in ("pseudo-haploid", "missing"):
+                    rng = np.random.default_rng(77)
+                    expected = []
+                    for src in packed[[0, 2, 3, 4]]:
+                        raw = np.array([(int(src[i // 4]) >> (6 - 2 * (i % 4))) & 3 for i in keep])
+                        row = np.array([0, 2, 1, 2], dtype=np.uint8)[raw]
+                        if policy == "pseudo-haploid" and (raw == 1).any():
+                            row[raw == 1] = rng.integers(0, 2, size=int((raw == 1).sum()), dtype=np.uint8)
+                        expected.append(row)
+                    rows, smap, calls, _, n_het = pg.load_packed_bundle(root, het_policy=policy, seed=77)
+                    self.assertEqual([r["genetic_id"] for r in rows], list("ACDE"))
+                    self.assertEqual(n_het, 2)
+                    np.testing.assert_array_equal(smap.idx, keep)
+                    np.testing.assert_array_equal(calls, expected)
+            # Reject mode must ignore heterozygotes in padding, excluded
+            # markers and non-primary profiles, even on the fragmented map.
+            raw = np.ones((5, 1024), dtype=np.uint8)
+            raw[np.ix_([0, 2, 3, 4], keep)] = 2
+            np.savez(root / "panel.npz", genetic_id=ids, packed_mat=_pack_dosages(raw))
+            _, _, calls, _, n_het = pg.load_packed_bundle(root, het_policy="reject")
+            self.assertEqual(n_het, 0)
+            self.assertTrue((calls == 1).all())
+            with self.assertRaisesRegex(ValueError, "Heterozygous"):
+                pg.load_packed_bundle(root, het_policy="reject", primary_only=False)
+
+    def test_gpu_tile_limits(self):
+        for q, n, m in [(13706, 13706, 16384), (1, 80000, 16), (8777, 52, 137)]:
+            for budget in (1 << 20, 512 << 20, 2 << 30):
+                edge = prescreen_gpu._tile_edge(q, n, m, budget)
+                self.assertTrue(0 < edge <= 65535)
+                size, offsets = prescreen_gpu._layout(min(edge, q), min(edge, n), m)
+                self.assertLessEqual(size, budget)
+                self.assertTrue(all(offset % 256 == 0 for offset in offsets))
+        self.assertLess(prescreen_gpu._tile_edge(13706, 13706, 16384, 512 << 20), 13706)
+        self.assertEqual(prescreen_gpu._tile_edge(13706, 13706, 16384, 2 << 30), 13706)
+        with self.assertRaisesRegex(RuntimeError, "Insufficient"):
+            prescreen_gpu._tile_edge(1, 1, 1, 0)
+
     def test_audit_counts_and_query_geometry(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -173,6 +234,12 @@ class PrescreenGlobalTests(unittest.TestCase):
             with patch("prescreen_rocm.C.CDLL", side_effect=OSError("no HIP runtime")):
                 with self.assertRaisesRegex(RuntimeError, "ROCM_PATH.*--count-backend numpy"):
                     pg.main(common + ["--count-backend", "rocm", "--out", str(root / "missing")])
+                with self.assertRaisesRegex(RuntimeError, "NVIDIA driver.*--count-backend numpy"):
+                    pg.main(common + ["--count-backend", "cuda", "--out", str(root / "missing")])
+                for mode, size in (("rocm", "0"), ("cuda", "-1"), ("numpy", "1")):
+                    with self.assertRaisesRegex(ValueError, "gpu-memory-mib"):
+                        pg.main(common + ["--count-backend", mode, "--gpu-memory-mib", size,
+                                          "--out", str(root / "missing")])
                 self.assertFalse((root / "missing").exists())
                 pg.main(common + ["--out", str(root / "default")])
                 pg.main(common + ["--audit-counts", "--out", str(root / "audit")])
@@ -482,20 +549,21 @@ class PrescreenGlobalTests(unittest.TestCase):
                 ])
 
 
-@unittest.skipUnless(os.environ.get("PRESCREEN_TEST_ROCM") == "1", "set PRESCREEN_TEST_ROCM=1 on AMD GPU")
-class RocmTests(unittest.TestCase):
+class GpuChecks:
     def test_counts_against_numpy(self):
         rng = np.random.default_rng(5)
-        with prescreen_rocm.RocmCounter() as counter:
+        with self.counter_class(memory_mib=1) as counter:
             for rows, markers, chunk in (
                 (1, 1, 1), (63, 31, 32), (64, 32, 32), (65, 33, 32),
-                (129, 511, 70), (131, 16389, 16384), (3, 76, 13),
+                (129, 511, 70), (131, 16389, 16384), (537, 1871, 1137), (3, 76, 13),
             ):
                 g = rng.integers(0, 3, size=(rows, markers), dtype=np.uint8)
                 g[0] = 2
-                for a, b in ((g, g.view()), (g[:11], g), (g[::-1], g), (g[:, ::2], g[:, ::2])):
+                for a, b in ((g, g.view()), (g[:11], g), (g[::-1], g), (g[:, ::2], g[:, ::2]),
+                             (g, g[:11]), (g[::2], g[::-1])):
                     reference = pg._accumulate_gemm_block(a, b, chunk=chunk)
                     actual = counter(a, b, chunk=chunk)
+                    self.assertLessEqual(counter.workspace_bytes, 1024**2)
                     for expected, observed in zip(reference, actual):
                         self.assertEqual(observed.dtype, np.float32)
                         self.assertEqual(observed.shape, expected.shape)
@@ -504,11 +572,15 @@ class RocmTests(unittest.TestCase):
                 counter(g, g[:, :-1])
             with self.assertRaises(ValueError):
                 counter(g, g, chunk=0)
-            for shape in ((65536, 1), (1, 2**24 + 1)):
+            tall = np.broadcast_to(np.uint8(0), (65536, 1))
+            for a, b in ((tall, tall[:1]), (tall[:1], tall)):
+                ov, d = counter(a, b)
+                self.assertTrue((ov == 1).all() and (d == 0).all())
+            for shape in ((0, 1), (1, 2**24 + 1)):
                 oversized = np.broadcast_to(np.uint8(0), shape)
                 with self.assertRaisesRegex(ValueError, "dimensions"):
                     counter(oversized, oversized)
-        self.assertFalse(counter._buffers)
+        self.assertEqual(counter.workspace_bytes, 0)
 
     def test_complete_screens_against_numpy(self):
         def hashes(folder):
@@ -523,15 +595,33 @@ class RocmTests(unittest.TestCase):
                 ["--query-bundle", "query_1240k", "--no-uniform-svd"],
             )):
                 cpu, gpu = root / f"cpu{i}", root / f"gpu{i}"
-                for mode, path in (("numpy", cpu), ("rocm", gpu)):
+                for mode, path in (("numpy", cpu), (self.backend, gpu)):
+                    limit = ["--gpu-memory-mib", "1"] if path == gpu and i else []
                     pg.main(["--bundle", str(bundle), "--out", str(path), "--count-backend", mode,
                              "--audit-counts", "--all-pairs", "--rank", "2",
-                             "--min-ov-all", "1500", "--min-ov-tv", "400", *opts])
+                             "--min-ov-all", "1500", "--min-ov-tv", "400", *limit, *opts])
+                manifest = {r["key"]: r["value"] for r in _read_tsv(gpu / "prescreen_manifest.tsv")}
+                self.assertEqual(manifest["count_backend"], self.backend)
+                budget = int(manifest["gpu_budget_bytes"])
+                self.assertLessEqual(budget, (1 if i else 2048) * 1024**2)
+                self.assertTrue(0 < int(manifest["gpu_workspace_bytes"]) <= budget)
                 for f in ("identity_centers.tsv", "identity_audit.tsv", "calibration.tsv",
                           "prescreen_leads.tsv", "embedding.npz"):
                     self.assertEqual((cpu / f).read_bytes(), (gpu / f).read_bytes(), f)
                 self.assertEqual(len(hashes(cpu)), 66)
                 self.assertEqual(hashes(cpu), hashes(gpu))
+
+
+@unittest.skipUnless(os.environ.get("PRESCREEN_TEST_ROCM") == "1", "set PRESCREEN_TEST_ROCM=1 on AMD GPU")
+class RocmTests(GpuChecks, unittest.TestCase):
+    backend = "rocm"
+    counter_class = prescreen_rocm.RocmCounter
+
+
+@unittest.skipUnless(os.environ.get("PRESCREEN_TEST_CUDA") == "1", "set PRESCREEN_TEST_CUDA=1 on NVIDIA GPU")
+class CudaTests(GpuChecks, unittest.TestCase):
+    backend = "cuda"
+    counter_class = prescreen_cuda.CudaCounter
 
 
 if __name__ == "__main__":

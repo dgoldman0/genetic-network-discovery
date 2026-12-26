@@ -196,14 +196,27 @@ python3 -B tools/experimental/prescreen_global.py \
   --out work/bipartite_prescreen
 ```
 
-### Optional AMD GPU counting
+### Decoding and optional GPU counting
 
-Add `--count-backend rocm` to any prescreen command to run the overlap and
-mismatch counts on an AMD GPU. The default `numpy` path runs on the CPU.
-Keep `prescreen_rocm.py` and `prescreen_counts.hip` beside the script. The
-GPU path loads the system HIP runtime and runtime compiler (`libamdhip64.so`
-and `libhiprtc.so`) from `$ROCM_PATH/lib` (default `/opt/rocm/lib`) or the
-system loader. It uses the first visible device and stops on errors.
+The loader expands each packed byte to four genotype calls with one table
+lookup. It copies consecutive runs of retained markers, switching to indexed
+selection for fragmented maps. A heterozygote remains distinct until the
+loader has removed excluded markers and padding. Seeded pseudo-haploid
+sampling therefore consumes draws in the original profile and marker order.
+The same loader serves all backends and `stage2_validate.py`.
+
+NumPy remains the default. Add one of these options to a prescreen command
+on Linux to run the overlap and mismatch counts on the first visible GPU.
+
+| Option | Required shared libraries |
+|---|---|
+| `--count-backend cuda` | NVIDIA driver (`libcuda.so.1`) and CUDA runtime compiler (`libnvrtc.so` and its builtins). The loader checks `$CUDA_PATH/lib64`, `$CUDA_HOME/lib64`, the system loader, `/usr/local/cuda/lib64` and NVIDIA's NVRTC wheels. |
+| `--count-backend rocm` | AMD HIP runtime and compiler (`libamdhip64.so` and `libhiprtc.so`) in `$ROCM_PATH/lib` (default `/opt/rocm/lib`) or the system loader. |
+
+Keep `prescreen_gpu.py`, `prescreen_counts.hip` and the chosen adapter
+(`prescreen_cuda.py` or `prescreen_rocm.py`) beside the script. Both adapters
+use Python's `ctypes` and compile the same kernel once per screen. An explicit
+GPU request stops on a runtime or compiler error.
 
 The kernel packs 32 markers per word. For each pair it counts positions
 called in both profiles and positions where the alleles differ within that
@@ -212,23 +225,32 @@ holds, fits the ancestry model, calibrates scores and ranks leads. Query
 options reduce the duplicate check to query rows against the panel. A full
 screen still fits and scores the entire panel before filtering the leads.
 
-For `Q` rows against `N` profiles the two result matrices occupy `8 × Q × N`
-bytes of device memory. Full screening uses `Q = N`. The GPU also holds
-buffers for batches of up to 16,384 markers. The host still needs the
-decoded calls and dense matrices for calibration. The GPU path supports
-up to 65,535 rows per side and 16,777,216 markers per chromosome count.
-This keeps integer totals within the exact range of the existing float32
-output format. Available memory can limit a run sooner.
+Both backends cap the GPU workspace at **2,048 MiB or half the free device
+memory at startup, whichever is smaller**. Set `--gpu-memory-mib 512`, for
+example, to request a 512 MiB cap. The half-free limit still applies. The
+workspace includes staging, packed inputs and two output matrices. Driver,
+context and compiler allocations are separate. The prescreen manifest
+records the effective budget and peak workspace in bytes.
+
+Each batch covers up to 16,384 markers and a block of profile pairs sized
+to fit the budget. Smaller blocks can require more transfers. Self-comparisons
+use symmetry to fill the other half of the matrix. A chromosome count can
+span at most 16,777,216 markers, keeping totals exact in float32.
+The CPU still needs `8 × Q × N` bytes for the two returned matrices for
+`Q` queries against `N` profiles, plus the decoded panel and analysis arrays.
+For full screening, `Q = N`. The [41-panel benchmark](prescreen_benchmark/batching.md)
+includes a lower-memory check that replays counts one chromosome at a time.
 
 Use `--audit-counts` on both runs to compare counts before scoring. Each
 `count_audit.tsv` row identifies the call order, dimensions and SHA-256 of
 the row-major float32 overlap matrix followed by the mismatch matrix. The
 last two columns time counting (including device transfers) and hashing
 separately. Auditing adds a full read of every result matrix.
-See the [41-panel comparison](prescreen_benchmark/README.md) for the exact
-commands and timing limits. Run the optional device tests from the repository root.
+Run the optional device tests from the repository root with the matching flag.
 
 ```sh
+PRESCREEN_TEST_CUDA=1 OPENBLAS_NUM_THREADS=1 python3 -B -m unittest discover \
+  -s tools/experimental -p test_prescreen_global.py -v
 PRESCREEN_TEST_ROCM=1 OPENBLAS_NUM_THREADS=1 python3 -B -m unittest discover \
   -s tools/experimental -p test_prescreen_global.py -v
 ```

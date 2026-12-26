@@ -53,11 +53,14 @@ anomalies while keeping biological quality warnings non-overridable.
 
 ## Archive-wide screening, cache reuse, and optional GPU/NPU acceleration
 
-The experimental [global prescreen](tools/experimental/prescreen_benchmark/README.md)
-now supports AMD GPU counting. On 93,920,365 pairs the audited run took
-348.95 seconds against 948.34 seconds on 16 CPU threads. The returned
-count matrices and all five result files matched. The installed Adaptive
-Kinship package has separate counting and segment routines.
+The experimental [global prescreen](tools/experimental/prescreen_benchmark/batching.md)
+supports AMD and NVIDIA GPU counting with a configurable memory budget.
+On the public 41-panel benchmark, faster decoding shortened the ordinary
+Radeon screen from 312.47 to 217.99 seconds for 93,920,365 pairs. Both
+GPU backends reproduced all 66 NumPy count checks. The complete Radeon
+screen reproduced all five study files. The NVIDIA laptop also matched
+NumPy end to end on a 1,024-profile subset. The installed Adaptive Kinship
+package has separate counting and segment routines.
 
 **Proposed performance study for Adaptive Kinship.** Use a multi-continental
 archive sweep (such as the 19.67M-pair, 6,273-person AADR sweep in

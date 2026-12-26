@@ -7,7 +7,7 @@ with zero archive-specific metadata or geographic assumptions:
 
   1. Exact overlap and mismatch counts across 3 disjoint chromosome folds
      (chrom % 3 == 0, 1, 2) for all markers and transversions. NumPy is the
-     default. Optional ROCm counting leaves the statistical analysis on CPU.
+     default. Optional ROCm or CUDA counting leaves the statistical analysis on CPU.
   2. Uniform-overlap-mask 22-autosome duplicate-skeleton guard: when screening
      query rows against a larger panel (--query-bundle / --query-ids) or mixed-
      density bundles (--uniform-bundle-mask), per-chromosome unrelated baseline
@@ -178,19 +178,38 @@ def load_packed_bundle(
             raise ValueError(f"Need at least 4 profiles to screen (got {len(keep_idx)})")
         rows = [all_rows[i] for i in keep_idx]
 
-        lut = ((np.arange(256, dtype=np.uint8)[:, None] >> np.array([6, 4, 2, 0], dtype=np.uint8)) & 3)
-        n_rows = len(keep_idx)
-        n_auto = len(smap.idx)
-        G = np.full((n_rows, n_auto), 2, dtype=np.uint8)
+        # Each table entry expands one packed byte to four adjacent calls.
+        # Keep heterozygotes distinct (3) until AFTER marker selection so
+        # excluded sites and padding never consume random draws or fail QC.
+        shifts = np.array([6, 4, 2, 0], dtype=np.uint8)
+        raw_codes = (np.arange(256, dtype=np.uint8)[:, None] >> shifts) & 3
+        words = np.array([0, 3, 1, 2], dtype=np.uint8)[raw_codes].view(np.uint32).ravel()
+        scratch = np.empty(expected_bytes, dtype=np.uint32)
+        decoded = scratch.view(np.uint8)
+        G = np.empty((len(keep_idx), len(smap.idx)), dtype=np.uint8)
+
+        # Most maps retain a few long ranges. Fragmented maps use one
+        # indexed gather instead of a Python loop over many short slices.
+        cuts = np.flatnonzero(np.diff(smap.idx) != 1) + 1
+        spans = []
+        if len(cuts) < 64:
+            bounds = [0, *cuts.tolist(), len(smap.idx)]
+            spans = [(slice(lo, hi), slice(smap.idx[lo], smap.idx[hi - 1] + 1))
+                     for lo, hi in zip(bounds, bounds[1:])]
         rng = np.random.default_rng(seed)
         n_het_profiles = 0
         for out_i, src_i in enumerate(keep_idx):
-            raw = lut[packed[src_i]].ravel()[smap.idx]
-            row = np.full(n_auto, 2, dtype=np.uint8)
-            row[raw == 0] = 0
-            row[raw == 2] = 1
-            het = raw == 1
-            if het.any():
+            # uint8 indexes cover exactly the 256 entries. Clip mode lets
+            # NumPy write to scratch without a second bounds-check buffer.
+            np.take(words, packed[src_i], out=scratch, mode="clip")
+            row = G[out_i]
+            if spans:
+                for dst, src in spans:
+                    row[dst] = decoded[src]
+            else:
+                np.take(decoded, smap.idx, out=row, mode="clip")
+            if row.max() == 3:
+                het = row == 3
                 n_het_profiles += 1
                 if het_policy == "reject":
                     raise ValueError(
@@ -199,7 +218,8 @@ def load_packed_bundle(
                     )
                 if het_policy == "pseudo-haploid":
                     row[het] = rng.integers(0, 2, size=int(het.sum()), dtype=np.uint8)
-            G[out_i] = row
+                else:
+                    row[het] = 2
 
     return rows, smap, G, digests, n_het_profiles
 
@@ -699,8 +719,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--bundle", type=Path, required=True,
                     help="Packed Adaptive Kinship bundle directory (panel.tsv, markers.snp, panel.npz)")
     ap.add_argument("--out", type=Path, required=True, help="Fresh output directory")
-    ap.add_argument("--count-backend", choices=("numpy", "rocm"), default="numpy",
-                    help="Compute overlap and mismatch counts with NumPy or the AMD HIP runtime")
+    ap.add_argument("--count-backend", choices=("numpy", "rocm", "cuda"), default="numpy",
+                    help="Count overlaps and mismatches with NumPy, AMD HIP or NVIDIA CUDA")
+    ap.add_argument("--gpu-memory-mib", type=int,
+                    help="GPU workspace cap in MiB (default 2048, at most half of free device memory)")
     ap.add_argument("--audit-counts", action="store_true",
                     help="Record each count matrix pair's shape, time and SHA-256 in count_audit.tsv")
     ap.add_argument("--het-policy", choices=("pseudo-haploid", "missing", "reject"),
@@ -762,13 +784,23 @@ def main(argv: list[str] | None = None) -> int:
     if args.identity_only and (args.basis_col or args.basis_ids):
         raise ValueError("--basis-col/--basis-ids cannot be combined with --identity-only")
 
+    if args.gpu_memory_mib is not None:
+        if args.count_backend == "numpy" or args.gpu_memory_mib < 1:
+            raise ValueError("--gpu-memory-mib requires a GPU backend and a positive size")
+
     t0 = monotonic()
     if args.count_backend == "rocm":
         if __package__:
             from .prescreen_rocm import RocmCounter
         else:
             from prescreen_rocm import RocmCounter
-        backend = RocmCounter()
+        backend = RocmCounter(args.gpu_memory_mib or 2048)
+    elif args.count_backend == "cuda":
+        if __package__:
+            from .prescreen_cuda import CudaCounter
+        else:
+            from prescreen_cuda import CudaCounter
+        backend = CudaCounter(args.gpu_memory_mib or 2048)
     else:
         backend = nullcontext(_accumulate_gemm_block)
     with backend as counter:
@@ -1009,6 +1041,9 @@ def _screen(args: argparse.Namespace, t0: float, counter) -> int:
     ]
     if args.count_backend != "numpy" or args.audit_counts:
         manifest.append(dict(key="count_backend", value=args.count_backend))
+    if args.count_backend != "numpy":
+        manifest.append(dict(key="gpu_budget_bytes", value=str(counter.budget_bytes)))
+        manifest.append(dict(key="gpu_workspace_bytes", value=str(counter.workspace_bytes)))
     write_tsv(args.out / "prescreen_manifest.tsv", manifest, ["key", "value"])
     return 0
 

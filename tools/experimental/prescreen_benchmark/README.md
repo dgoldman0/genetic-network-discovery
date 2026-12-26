@@ -1,5 +1,10 @@
 # GPU counting in the 41-panel prescreen
 
+The [decoder and GPU batching follow-up](batching.md) covers CUDA and ROCm,
+including an ordinary full-panel run in **217.99 seconds** and a replay for
+machines with less system memory. The measurements below document the
+original ROCm implementation at `1172619`.
+
 The Radeon 8060S shortened an audited screen of **93,920,365 pairs from
 948.34 to 348.95 seconds**. Every one of the 66 [count checksums](counts.tsv)
 matched the 16-thread NumPy baseline. The [five result files](outputs.tsv)
@@ -124,8 +129,8 @@ for f in identity_centers.tsv identity_audit.tsv calibration.tsv prescreen_leads
     cmp "work/numpy/$f" "work/rocm/$f"
 done
 cmp <(cut -f1-5 work/numpy/count_audit.tsv) <(cut -f1-5 work/rocm/count_audit.tsv)
-cmp <(grep -Ev '^(elapsed_seconds|count_backend)' work/numpy/prescreen_manifest.tsv) \
-    <(grep -Ev '^(elapsed_seconds|count_backend)' work/rocm/prescreen_manifest.tsv)
+cmp <(grep -Ev '^(elapsed_seconds|count_backend|gpu_)' work/numpy/prescreen_manifest.tsv) \
+    <(grep -Ev '^(elapsed_seconds|count_backend|gpu_)' work/rocm/prescreen_manifest.tsv)
 ```
 
 Remove `--audit-counts` for an ordinary run. The extra checksums read
