@@ -40,15 +40,14 @@ The measurement study would report whether each person's observed alleles permit
 
 This proposal leaves the existing search, queue and panel format unchanged. A cluster would nominate comparisons for review. Only a separately measured result meeting the application's acceptance rules could extend a route. Before using clusters to rank work, compare recovery on withheld families at equal review budgets, including controls matched for ancestry, coverage and number of partners.
 
-## Proposed validation for pedigree paths
+## Validation for pedigree paths
 
-When a study measures a segment between two documented relatives, the
-catalog should retain both observations. The [pair validation
-proposal](PAIR_VALIDATION.md) describes how to preserve their sources,
-assess the checks behind each comparison and search for paths where
-each step meets a chosen standard. It includes a replay of the current
-scoring rules and a plan for auditing older records. The
-[existing search](PEDIGREES.md) has no validation threshold.
+Documentation and a measured segment can both support a pair even when
+the studies used the same underlying reads. The [pair review
+format](PAIR_VALIDATION.md) records the checks behind a comparison.
+The [chain search](PEDIGREES.md#compare-validation-thresholds) can restrict
+traversal to pairs meeting a chosen standard. Removing a pair from
+traversal leaves the record of its existence intact.
 
 ## Proposed cluster-wide joint relationship and dating inference
 

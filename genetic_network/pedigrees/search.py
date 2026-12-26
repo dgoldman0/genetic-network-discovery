@@ -8,6 +8,7 @@ from ..model import encode, label, number, require
 from ..reconsider import pair
 from ..workflow import coords, SPAN
 from .families import families, ROLES
+from .validation import TIERS, Validation
 
 FIELDS = "rank a b c ab bc measured known next left right".split() + SPAN
 ARM = "side a b evidence markers detection copy parent source".split()
@@ -16,8 +17,10 @@ MODEL = "model degree_ab degree_bc degree_ac dates roles sex feasible".split()
 
 class Layer:
     """A panel-bound, non-transitive index. Predictions are never inputs."""
-    def __init__(self, panel, records=(), state=None, hide=()):
+    def __init__(self, panel, records=(), state=None, hide=(), *, validation=None, min_validation=None):
         self.panel = panel
+        require(min_validation is None or (validation is not None and min_validation in TIERS),
+                "Supply a validation file and a known minimum tier")
         self.people = set(panel.people) - panel.reserved
         self.births, self.evidence, self.links = {}, {}, defaultdict(list)
         self.hidden = set()
@@ -48,16 +51,26 @@ class Layer:
             require(r["detection"] is None or (type(r["detection"]) in (int, float)
                     and 0 <= number(r["detection"]) <= 1), "Invalid detection probability")
             label(r["copy"])
-            if (a,b) not in self.hidden or r["evidence"] == "hold":
-                self.evidence[a,b] = r
+            self.evidence[a,b] = r
         _, decisions = snapshot(state, panel)
         for link in [*panel.links, *(e for d in decisions.values() for e in d.links)]:
             k = pair(link.a, link.b)
-            if set(k) <= self.people and k not in self.hidden and not self.held(k):
+            if set(k) <= self.people and not self.held(k):
                 self.links[k].append(link)
+        self.validation = None
+        if validation is not None:
+            self.validation = Validation(validation, self, records, decisions if state is not None else None,
+                                         min_validation)
+        for k in self.hidden:
+            if not self.held(k):
+                self.evidence.pop(k, None)
+                self.links.pop(k, None)
+        # Thresholds remove routes, never observations. Only deliberate masking
+        # makes a previously observed endpoint comparison open for recovery.
+        self.observed = self.evidence.keys() | self.links.keys()
         self.adj = {x: set() for x in self.people}
-        for a,b in set(self.evidence) | set(self.links):
-            if not self.held((a,b)):
+        for a,b in self.observed:
+            if not self.held((a,b)) and (self.validation is None or self.validation.allows((a,b))):
                 self.adj[a].add(b)
                 self.adj[b].add(a)
 

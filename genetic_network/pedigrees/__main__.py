@@ -10,6 +10,7 @@ from .search import report
 from .groups import report as groups
 from ..chronology import read_dates
 from .chains import dated_trio, report as chains
+from .validation import TIERS
 
 
 def main():
@@ -24,6 +25,8 @@ def main():
     cli.add_argument("--max-intermediaries", help="chain depth, positive integer or all (default 2)")
     cli.add_argument("--steps", type=int, help="maximum generations per untyped arm (default 3)")
     cli.add_argument("--endpoints", nargs=2, help="restrict chains to a missing or hidden pair")
+    cli.add_argument("--validation", type=Path, help="annotate chains with release-bound pair reviews")
+    cli.add_argument("--min-validation", choices=TIERS, help="require this tier on every step before search")
     cli.add_argument("--measurements", type=Path, help="release-bound whole-pair measurements TSV")
     cli.add_argument("--covariates", type=Path, help="optional family, stratum and marker counts TSV")
     group = cli.add_mutually_exclusive_group(required=True)
@@ -33,6 +36,12 @@ def main():
     group.add_argument("--between", nargs=2, metavar=("A","C"))
     group.add_argument("--trio", nargs=3, metavar=("A","B","C"))
     args = vars(cli.parse_args())
+    validation = args.pop("validation")
+    minimum = args.pop("min_validation")
+    if minimum and not validation:
+        cli.error("--min-validation requires --validation")
+    if validation and not args["chains"]:
+        cli.error("--validation requires --chains")
     try:
         panel = Panel.read(args.pop("panel"))
         path = args.pop("evidence")
@@ -55,7 +64,8 @@ def main():
         elif args.pop("chains"):
             result = chains(panel, records=records, state=args["state"], hide=args["hide"],
                             dates=dates, maximum=None if maximum == "all" else int(maximum or 2),
-                            steps=steps if steps is not None else 3, endpoints=endpoints)
+                            steps=steps if steps is not None else 3, endpoints=endpoints,
+                            validation=validation, min_validation=minimum)
         else:
             if maximum is not None or steps is not None or endpoints:
                 cli.error("Use --chains with depth, steps or endpoints")

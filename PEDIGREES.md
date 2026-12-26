@@ -84,6 +84,41 @@ excluded. Hiding a pair removes every arm and measured segment for that pair
 before building paths. Observations from outside a release, unresolved
 identities and conflicting maps need separate review.
 
+## Compare validation thresholds
+
+Use `--validation` with `--chains` when the panel provider supplies
+[pair reviews](PAIR_VALIDATION.md). The file must match the panel,
+family records and any register snapshot exactly. A catalog copy that
+predates the reviews still supports the ordinary search.
+
+Set `COLLECTION` to a release directory containing both companion files.
+The first command keeps every eligible route. The second permits only
+steps rated V2 or higher.
+
+```sh
+context="$COLLECTION/context/merged"
+python3 -m genetic_network.pedigrees "$COLLECTION/merged.jsonl" --chains \
+  --evidence "$context/pedigrees.jsonl" --validation "$context/validation.jsonl" \
+  --out work/annotated
+python3 -m genetic_network.pedigrees "$COLLECTION/merged.jsonl" --chains \
+  --evidence "$context/pedigrees.jsonl" --validation "$context/validation.jsonl" \
+  --min-validation V2 --out work/robust
+```
+
+Read `coverage.tsv` first. Each source counts a pair once, and several
+sources can contribute to one pair. Inspect `assessments.tsv` for the
+individual checks. Compare the component and candidate counts in
+`summary.tsv` across runs with identical depth, endpoints and masks.
+Even V0 excludes pairs awaiting review, so a change in connectivity
+can reflect which studies have been audited.
+
+In `paths.tsv`, `validation` lists the steps in order. The
+`weakest_validation` column in `candidates.tsv` belongs to the selected
+path. It is `NA` if any step lacks a tier. The evidence grade
+`weakest` keeps its original meaning. An earlier unsuccessful test can
+appear under `prior_results` when a candidate has no registered arm or
+measured link. Hiding that pair suppresses the earlier result too.
+
 ## Which years can fit together?
 
 By default the calendar reader accepts integer CE or BCE years and ranges,

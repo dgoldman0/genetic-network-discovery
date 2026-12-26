@@ -1,4 +1,4 @@
-# Proposed validation for pedigree paths
+# Validation for pedigree paths
 
 How much of a family network remains connected if every comparison along
 a path must meet the same standard of validation? Consider two documented
@@ -8,18 +8,20 @@ documentation alone earns grade 2, the measurement alone earns grade 3
 and the two together earn grade 4. Both studies could have used the same
 sequencing reads.
 
-Keep that grade to describe the available evidence. Add a separate tier
-for the checks the pair has passed. This proposal covers the catalog
-merge and the read-only [chain search](PEDIGREES.md#search-through-several-people).
-The new file and options described below are unimplemented.
+The [chain search](PEDIGREES.md#compare-validation-thresholds) keeps the
+evidence grade and reports the checks each pair has passed on a separate
+scale. A validation threshold changes which pairs a route can cross.
+The analysis leaves the source records, register and measurements intact.
 
 ## Preserve the observations at merge time
 
 An *arm* records what is known about one step between two people. The
 [portable catalog](https://github.com/dgoldman0/genetic-networks/blob/391045d15fde9d0aa19ca13ab1e7f0703609cfbc/catalog.py)
-lets a later `screen_segment` replace a `recorded` arm. It also
-keeps the first arm when another source supplies the same label and
-parent. Both rules can hide evidence in the merged family record.
+previously allowed a later `screen_segment` to replace a `recorded` arm.
+When another source supplied the same label and parent, the first arm
+won. Both rules could hide evidence. Releases using `pair-support-v1`
+keep the contributing records available through the validation file.
+Older releases retain their original merge rules for reproducibility.
 
 Keep the existing identity, source ownership, assay and map checks.
 Group the eligible observations by unordered pair before choosing the
@@ -51,7 +53,7 @@ meaning and must never create an identity hold.
 
 ## What the validation tier measures
 
-The proposed `pair-support-v1` policy assesses the case for using a pair
+The `pair-support-v1` policy assesses the case for using a pair
 in a search for relatives. A study must specify the test,
 background population, controls and acceptance rule for that claim.
 The study evaluates its measurements. Discovery derives the tier from
@@ -73,9 +75,9 @@ A check used to define the primary call cannot also count as a sensitivity test.
 Changing software, remapping reads or imputing the same samples again
 cannot establish V4.
 
-These are proposed review criteria. No probability of kinship or error
-rate follows from a tier. Keep the individual results visible even when
-a prerequisite is missing. For example, a successful diploid check
+No probability of kinship or error rate follows from a tier.
+Keep the individual results visible even when a prerequisite is missing.
+For example, a successful diploid check
 without the required sensitivity tests remains visible at V1 if the
 screen was reproduced.
 
@@ -107,18 +109,53 @@ evidence of relatedness.
 
 ## A portable record of the checks
 
-Publish a separate UTF-8 JSON Lines file, for example
-`context/merged/validation.jsonl`. Leave [schema 1](FORMAT.md#input-panel)
-and the [pedigree row fields](PEDIGREES.md#the-optional-file) intact. An
-older client can use the reconciled arm without reading the new file.
+Supply a UTF-8 JSON Lines file such as `context/merged/validation.jsonl`.
+The [panel format](FORMAT.md#input-panel) and [pedigree row
+fields](PEDIGREES.md#the-optional-file) stay unchanged. Each object
+requires exactly the fields listed below. The [synthetic tests](tests/test_pair_validation.py)
+construct complete examples for every tier and for a local register.
 
-| Record | Required content |
+| Row or nested object | Fields |
 | --- | --- |
-| Header | File format version, validation policy ID, canonical panel digest, pedigree evidence digest and optional register snapshot digest. |
-| Pair | Canonical IDs `a < b`, contributing arm and link references, checks and status (`held`, `unassessed`, `review`, `rejected` or `retained`). Include the current review when one exists. |
-| Check within a pair | Stable ID, claim and scope, test kind, protocol and version, source artifact and row, input identities for both people, outcome and dependencies on other checks. For an interval include the link reference, map and span. |
-| Review within a pair | Decision, public review reference, rationale, any primary result, required checks, checks admitted for each criterion and any superseded decision. Identify the checks and inputs compared for independence. |
-| Optional prior result | For a comparison with no arm or link, record the two IDs, test, outcome and source reference. This record supplies no tier or edge. |
+| First row | `kind` set to `validation`, integer `schema` equal to 1, `policy` set to `pair-support-v1`, `release`, `evidence_sha256`, `state_sha256`, `artifacts` |
+| Comparison | `kind` set to `pair`, `a`, `b`, `arm`, `links`, `sources`, `status`, `checks`, `review` |
+| Each element of `checks` | `id`, `scope`, `test`, `protocol`, `version`, `source`, `detail`, `outcome`, `depends`, `libraries`. Interval checks also require `link`, `map_id` and `span`. |
+| Non-null `review` | `source`, `reason`, `primary`, `used`, `required`, `independent`, `supersedes` |
+| Optional earlier test of an absent pair | `kind` set to `prior`, `a`, `b`, `test`, `outcome`, `source` |
+
+Set `release` to the panel digest. The `artifacts` object maps each public
+artifact ID to its `revision` and lowercase `sha256`. Each source reference
+is an array of two nonempty strings, the artifact ID and a row key.
+Write the two person IDs in lexical order. For a pair, copy the arm's
+`source` string into `arm` or use null when absent. Put the sorted list
+of measured link references in `links` and all contributing source
+references in `sources`. Keep the references to equivalent observations
+even when they contribute just one segment. A prior result records the
+study's test and disposition without adding an arm or link.
+
+Set `status` to `held` or `unassessed` with null `review`, or to `review`,
+`rejected` or `retained` with a review object. Each check names the
+protocol and version, describes the claim in `detail` and lists check IDs
+in `depends`. Use `pass`, `fail`, `pending`, `sparse`, `no_hit` or
+`inconclusive` as its outcome. Only `pair` checks can earn credit.
+The scopes `relationship`, `direction` and `interval` preserve narrower
+findings. An interval must match the named measured link, map and span.
+
+A review supplies its source and reason. Use a preceding decision's
+reference in `supersedes`, otherwise null. Set `primary` to the ID of the
+`screen` check, or null for a nomination without a selected screen.
+List additional check IDs in `used` and the mandatory sensitivity tests
+among them in `required`. Each admitted check depends on the primary screen, which
+has no dependencies. Further dependencies must also be admitted.
+The tests `replay`, `markers`, `chromosomes`, `background`, `raw`,
+`diploid` and `replication` implement the criteria above. A check earns
+credit only if it and all its dependencies pass.
+
+Set `independent` to null unless a reviewer has confirmed an independent
+acquisition. In that case supply the ID of the replication check and
+provide `libraries` on every admitted check as two lists of original
+library IDs in endpoint order. Use null for unknown libraries in other
+reviews. A library shared with an earlier check rules out independence.
 
 Use the panel's canonical digest and the chain report's `evidence_sha256`
 over the ordered, decoded pedigree records. The latter matters because
@@ -147,13 +184,12 @@ Sort pairs and check IDs for reproducible exports. Discovery recomputes
 each tier from one review of the same claim. The publisher remains
 responsible for verifying the observations and their independence.
 
-## How the search would work
+## How the search works
 
-Limit the first interface to `genetic_network.pedigrees --chains`. Preserve
-the existing outputs and ranking for identical inputs without new options.
-The proposed `--validation FILE` adds annotations alone. With that file,
-`--min-validation V0` through `V4` would also restrict traversal. Reject
-a threshold without a file. Even V0 excludes `unassessed`, `review` and
+Use these options only with `genetic_network.pedigrees --chains`.
+Without them the earlier exports and ranking remain unchanged.
+`--validation FILE` adds annotations. With that file the optional
+`--min-validation V0` through `V4` restricts traversal. Even V0 excludes `unassessed`, `review` and
 `rejected`. Omit the threshold to see those comparisons in context.
 
 1. Apply reservations and holds as today. A hold also forbids both people
@@ -183,12 +219,13 @@ returns A–B–D. At V2 the longer path becomes the shortest eligible route.
 Filtering the original report would lose it. If A–D already has a V1 lead,
 neither search should nominate A–D unless the analyst hides that lead.
 
-Add the ordered per-step assessments and `weakest_validation` to
-`paths.tsv`. Compute the minimum only if every step has a tier. Otherwise
-report `NA` with the individual reasons visible. In `candidates.tsv` take
-the value from the selected path, even when a tied route has a higher
-minimum. Preserve `weakest` as the existing evidence grade. The minimum
-describes the steps on that route. It confers no tier on its endpoints.
+The `validation` column in `paths.tsv` lists the assessments in path order.
+The minimum is `weakest_validation`, or `NA` when any step lacks a tier.
+In `candidates.tsv` the minimum comes from the selected path, even when
+a tied route has a higher minimum. The existing `weakest` column gives
+the evidence grade. Neither value assigns a tier to the endpoint pair.
+A prior test appears in `prior_results` only if the provider included it.
+An empty array leaves the earlier testing history unknown.
 
 Record the policy, file digest, threshold, masks, depth and input digests
 in the summary. Reuse cached paths only for identical inputs and search
@@ -200,7 +237,7 @@ source. Compare the unrestricted graph with V0 first to show how many
 pairs await review or were set aside. Compare V1 through V4 against V0
 to measure the effect of progressively stricter checks.
 
-## What the existing records can test
+## Catalog replay and pilot coverage
 
 The following checks used [portable release
 `d161a081`](https://github.com/dgoldman0/genetic-networks/tree/391045d15fde9d0aa19ca13ab1e7f0703609cfbc/releases/d161a081d1996c69996ca11a00ab9d09109cf79f7b9546dd69ac3633483f0ad3)
@@ -237,38 +274,113 @@ local comparison pool. Study 65 supplied diploid evidence and raw-read
 summaries inside and outside the tested intervals for three pairs.
 Two already had Study 64 segments. For the third, Study 64 retained the
 documented relationship but withheld the link after the result changed
-with the choice of peers. A review of that pair should explain what the
-later diploid evidence resolves. Only 86 of the 7,337 usable pairs have
+with the choice of peers. The later diploid test supports that pair
+while leaving the sensitivity of the earlier screen unresolved.
+Only 86 of the 7,337 usable pairs have
 measured links from these studies. A threshold applied after reviewing
 only those pairs would primarily show which groups the studies selected.
 
-## Implementation and acceptance
+### First review of the archived measurements
 
-1. **Correct the catalog merge first.** Select the new merge rule through
-   a versioned input in the release manifest. Preserve the original rule
-   for replaying older releases. Rebuild the example above from the same
-   inputs. Require identical measured panel bytes, interval references,
-   hold sets and adjacency, with exactly the expected arm changes. Check
-   permutations of contributing sources, duplicate reports, conflicting
-   directions and holds with measured links. Publish changes only in a
-   new release. This step needs no genotype calculations.
-2. **Pilot the evidence review.** Join Study 64's `final_disposition.tsv`,
-   `stage2_global_summary.tsv` and `local_sensitivity_summary.tsv` by
-   pair and, where applicable, local pool. Use Study 65's provenance
-   mapping to join its pair and raw-read tables. Review the 86 distinct
-   measured pairs alongside negatives, withheld results and holds. Check
-   whether the stored inputs support replay and whether libraries overlap.
-   Count gaps explicitly. Extend the audit by source after reviewing the
-   pilot. A count of matched rows establishes availability alone.
-3. **Test the reader and search.** Require identical legacy exports without
-   the options. Test stale companions after an arm-only change or new
-   return, repeated inputs, missing prerequisites and contradictory
-   decisions. Exercise the longer route above, equal shortest routes,
-   measured-only pairs, masks, holds, incompatible maps and an empty
-   filtered graph. Compare small graphs against exhaustive path lists.
-   Verify that panels and registers stay unchanged and no work is issued.
-4. **Evaluate usefulness separately.** Withhold known comparisons and
-   evidence derived from them before assessing recovery. Include unrelated
-   controls and report results by coverage and population. A hidden edge
-   whose supporting family analysis still used that comparison tests
-   graph reachability only. Predictive claims require independent outcomes.
+The [Study 64 and Study 65 source manifest](https://github.com/dgoldman0/genetic-networks/blob/391045d15fde9d0aa19ca13ab1e7f0703609cfbc/releases/d161a081d1996c69996ca11a00ab9d09109cf79f7b9546dd69ac3633483f0ad3/manifest.tsv)
+identifies the exact tables and revisions. The pilot rebuilt these
+inputs under `pair-support-v1` and reproduced the original panel bytes.
+It replayed decisions from archived numerical summaries. Genotype
+decoding, segment calling and sequencing were outside this replay.
+
+For Study 64 the global and selected regional results must meet the
+four-way length threshold and both null comparisons. The replay checks
+each required pool type and the exported tract count. This regional
+selection is part of the primary decision. The stricter V2 criteria
+require complete substitution-class coverage, positive kinship results
+with all markers and with transversions, and an unchanged transversion
+result after each chromosome omission. Incomplete support for these
+additional checks leaves a reproduced screen at V1.
+
+For Study 65 the replay matches both people through the source mapping
+and checks their imputation quality. The policy requires the total length
+of qualifying diploid segments to exceed both the study's small-population
+expectation and three times the Chuiya control total. One control sample
+fell below the imputation threshold, so the replay checks the raw-read
+contrast in each qualifying control segment. For the focal pair, the
+raw-read mismatch rate must be lower inside the reported segments on both
+marker sets. The archive identifies sequencing runs. It leaves the
+independence of the libraries unresolved.
+
+These are retrospective review criteria. The two overlapping pairs have
+diploid corroboration. Only one also meets the V2 prerequisites. For the
+third pair, the earlier inconclusive screen remains visible alongside
+the positive diploid result.
+
+| Minimum tier | Eligible pairs | Largest component, people | Reachable missing pairs | Shortest paths |
+| --- | ---: | ---: | ---: | ---: |
+| No threshold | 7,337 | 491 | 23,824 | 93,744 |
+| V0 | 86 | 8 | 33 | 36 |
+| V1 | 86 | 8 | 33 | 36 |
+| V2 | 48 | 8 | 15 | 15 |
+| V3 | 1 | 2 | 0 | 0 |
+| V4 | 0 | 1 | 0 | 0 |
+
+These are cumulative counts on the same people with the same depth
+limit. Another 85 pairs await resolution of earlier negative or withheld
+findings, 7,166 remain unassessed and 39 identity holds apply throughout.
+The first reduction mainly reflects which studies have been reviewed.
+The change from V1 to V2 compares the same reviewed groups.
+
+### Regional review and comparison
+
+The extended review used the same source manifest, people, depth and
+measurements. The catalog first reconstructed each regional study's
+accepted intervals and matched its study IDs to registered people.
+The review then matched a unique lead to its measured window. Both
+the trigger and joint decision had to pass, with at least 11 forward
+votes for that window. Both alleles had to show excess sharing.
+Observed mismatches had to fall below expectation on both marker sets
+for the main screen or on transversions for the transversion-only screen.
+
+Across 31 panels, 3,154 pairs also had matching vote counts and window
+coordinates when the study ran the schedule in reverse order. This
+reproduces the screen at V1. The two orders use the same observations.
+For 159 pairs in the Americas the archive records only the forward
+schedule, so these positive calls remain at V0.
+
+Catalog revision `a6b6a2614e0b9d26c18d4b9288492fd05e069c75` rebuilt the
+source tables under the new policy. The candidate's `checksums.tsv` has
+SHA-256 `99bfe1a22827139bb194d76241cb0eadd5c1e981b24f3d899a9df6ca76182a4c`.
+On the corrected pedigree records the default exports from Discovery
+0.8.3 matched revision `bfc13145d691824cc060c0b2fa58e7d09325270d` byte
+for byte. Adding annotations preserved every existing field. Each row
+below uses the same 13,713 people.
+
+| Minimum tier | Eligible pairs | Largest component, people | Reachable missing pairs | Shortest paths | Missing pairs with continuous overlap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| No threshold | 7,337 | 491 | 23,824 | 93,744 | 315 |
+| V0 | 3,399 | 269 | 6,915 | 12,884 | 66 |
+| V1 | 3,240 | 269 | 6,803 | 12,727 | 63 |
+| V2 | 48 | 8 | 15 | 15 | 8 |
+| V3 | 1 | 2 | 0 | 0 | 0 |
+| V4 | 0 | 1 | 0 | 0 | 0 |
+
+At V1, 1,457 missing pairs required a longer route than in the unrestricted
+search. Filtering the unrestricted list of shortest paths would lose them.
+The last column counts pairs for which at least one eligible shortest path
+has a common measured interval on one map. Even that overlap leaves
+inheritance unresolved.
+
+The V2 comparison depends heavily on which diagnostics the studies saved.
+Only the pilot supplied both kinds of sensitivity check reviewed here.
+Of the 3,853 unassessed pairs, 407 have measurements and 3,446 have only
+pedigree records. The same 85 pairs still require review and the same
+39 identity holds apply. A missing check gives no reason to reject a
+relationship.
+
+### Evaluating recovery
+
+Verify the source artifacts and reproduce the decision rules for each
+additional study before assigning credit. Keep unresolved calls and
+results without links visible. Compare recovery at equal depth using
+withheld known comparisons, unrelated controls and results stratified
+by coverage and population. Withhold any evidence derived from the
+target as well. A recovery exercise that leaves the target in a family
+analysis tests graph reachability only. Predictive claims require
+independent outcomes.

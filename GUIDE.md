@@ -275,6 +275,9 @@ The [dated pedigree search](PEDIGREES.md#search-through-several-people)
 ranks missing comparisons along paths through other people. Use `--between`
 to find an intermediary, `--trio` to compare family roles and dates, or
 `--groups` with `--measurements` to compare disconnected groups.
+If the collection includes pair reviews, [compare validation
+thresholds](PEDIGREES.md#compare-validation-thresholds) to see which
+routes remain when every step must pass the same checks.
 
 ### Find overlapping regions and changes of partner
 

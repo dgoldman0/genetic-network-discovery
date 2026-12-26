@@ -25,7 +25,7 @@ def shortest(layer, maximum=2, endpoints=None):
         require(len(endpoints) == 2, "Supply two endpoints")
         a, b = endpoints
         require(not layer.held(layer.check(a,b)), "Identity hold")
-        require(b not in layer.adj[a], "Existing comparison. Hide it to test recovery")
+        require(pair(a,b) not in layer.observed, "Existing comparison. Hide it to test recovery")
     roots = [endpoints[0]] if endpoints else sorted(layer.people)
     for root in roots:
         dist, pred = {root: 0}, defaultdict(list)
@@ -43,7 +43,7 @@ def shortest(layer, maximum=2, endpoints=None):
                 if dist[v] == dist[u]+1:
                     pred[v].append(u)
         for target in sorted(dist):
-            if dist[target] < 2 or layer.held(pair(root,target)):
+            if dist[target] < 2 or pair(root,target) in layer.observed:
                 continue
             if (target != endpoints[1] if endpoints else root >= target):
                 continue
@@ -148,12 +148,17 @@ def order(rows, field, key):
 
 def search(layer, times, maximum=2, steps=3, endpoints=None, *, cache=None):
     """One row per open pair. Cache only within a fixed panel, calendar and arm set."""
+    validation = layer.validation
+    if validation is not None:
+        cache = None
     arms = defaultdict(list)
     for path in shortest(layer,maximum,endpoints):
         if cache is not None and path in cache:
             row = cache[path]
         else:
             row = describe(layer,path,times,steps)
+            if validation is not None:
+                row.update(validation.annotate(path))
             if cache is not None:
                 cache[path] = row
         arms[path[0],path[-1]].append((path,row))
@@ -168,6 +173,9 @@ def search(layer, times, maximum=2, steps=3, endpoints=None, *, cache=None):
                          joint_mass=best["joint_mass"], log_dates=best["log_dates"],
                          endpoint_mass=display(chain_mass((times[a],times[b]), (kin(steps),))),
                          best_path=best["path"]))
+        if validation is not None:
+            rows[-1].update(weakest_validation=best["weakest_validation"],
+                            prior_results=encode(validation.priors.get(pair(a,b), [])))
     order(rows,"evidence_rank",evidence_key)
     order(rows,"rank",priority)
     return rows,routes
@@ -198,8 +206,9 @@ def dated_trio(panel, records, dates, trio, tables):
     return tables
 
 
-def report(panel, *, records=(), state=None, hide=(), dates=(), maximum=2, steps=3, endpoints=None):
-    layer = Layer(panel,records,state,hide)
+def report(panel, *, records=(), state=None, hide=(), dates=(), maximum=2, steps=3, endpoints=None,
+           validation=None, min_validation=None):
+    layer = Layer(panel, records, state, hide, validation=validation, min_validation=min_validation)
     times, audit = calendar(panel.people, layer.births, dates, panel.digest)
     kin(steps)
     rows, routes = search(layer,times,maximum,steps,endpoints)
@@ -208,5 +217,10 @@ def report(panel, *, records=(), state=None, hide=(), dates=(), maximum=2, steps
                    endpoints=encode(endpoints), maximum=maximum if maximum else "all", steps=steps,
                    candidates=len(rows), paths=len(routes), disjoint=sum(r["disjoint"] for r in rows),
                    dated=sum(r["joint_mass"] != NA for r in rows))
-    return {"summary":([summary],None), "candidates":(rows,FIELDS), "paths":(routes,PATH),
+    extra, candidates, paths = {}, FIELDS, PATH
+    if layer.validation is not None:
+        extra = layer.validation.tables(layer, summary)
+        candidates = FIELDS + ["weakest_validation", "prior_results"]
+        paths = PATH + ["validation", "weakest_validation"]
+    return {**extra, "summary":([summary],None), "candidates":(rows,candidates), "paths":(routes,paths),
             "calendar":([r for r in inventory(times,audit) if r["person"] in layer.people],None)}
