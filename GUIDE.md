@@ -1,111 +1,198 @@
 # Toolkit guide
 
-This guide walks through installation, every CLI entry point, and the main
-workflows across the three packages: **Adaptive Kinship** (pairwise screening),
-**Genetic Network Discovery** (portable network search, loci, pedigrees, and
-lineages), and **Genetic Kinship** (joint multi-person and local copy models).
+Run the examples from the repository root or the `source/` directory in
+the [combined release](RELEASE.md).
 
-For a single worked example following the same three people across all three
-packages, start with the [research workflow](RESEARCH_WORKFLOW.md). To load a
-larger multi-study collection instead of the bundled Erfurt and Tàrrega panel,
-use a release from the [public network collection](https://github.com/dgoldman0/genetic-networks).
-Standalone archive-conversion, cohort-selection, pre-screening,
-consensus-template scanning, and serialization helpers live outside the
-packaged wheels in [`tools/experimental/README.md`](tools/experimental/README.md).
+* [Screen prepared genotypes](#screen-prepared-genotypes), [choose a counting backend](#choose-a-counting-backend)
+  or [prescreen a large archive](#prescreen-a-large-archive).
+* [Search a reviewed network](#search-a-reviewed-network) and
+  [track independent measurements](#track-independent-measurements).
+* [Compare family histories and chromosome copies](#compare-family-histories-and-chromosome-copies)
+  using the original marker observations.
+
+The [research workflow](RESEARCH_WORKFLOW.md) follows a synthetic family
+through all the packages.
 
 ## Install the toolkit
 
-The [combined build](RELEASE.md) includes three independent wheels, their
-source distributions, and the public examples. From a source checkout, install
-only the packages you need in a fresh Python 3.10+ environment:
+In a fresh environment with Python 3.10 or later, install the packages
+you need.
 
-| Purpose | Command |
+| Task | Command from the source root |
 |---|---|
-| Network search, dated comparisons, loci, and lineage review (stdlib only) | `python3 -m pip install .` |
-| Pairwise screening, marker stability, and matched background | `python3 -m pip install ./adaptive_kinship` |
-| Numerical multi-person family and local copy models alone | `python3 -m pip install ./genetic_kinship` |
-| Discovery and Genetic Kinship with the network adapter | `python3 -m pip install '.[kinship]' ./genetic_kinship` |
-| All three packages | `python3 -m pip install . ./adaptive_kinship ./genetic_kinship` |
+| Search a network, pedigree, locus or lineage | `python3 -m pip install .` |
+| Screen pairs and review segment stability | `python3 -m pip install ./adaptive_kinship` |
+| Fit an assumed family path without a network | `python3 -m pip install ./genetic_kinship` |
+| Fit families or compare chromosome copies with a Discovery panel | `python3 -m pip install . './genetic_kinship[network]'` |
+| Run the complete research workflow | `python3 -m pip install . ./adaptive_kinship ./genetic_kinship` |
 
-Discovery alone runs anywhere with the Python 3.10+ standard library. Both
-numerical packages require Linux, NumPy, and `g++` (C++17);
-Adaptive Kinship also requires SciPy and `gcc`. Existing `schema: 1` panels
-and registers keep their original bindings.
+Discovery uses only the Python standard library. The numerical packages
+run on Linux with NumPy and `g++` (C++17). Adaptive Kinship also needs
+SciPy and `gcc`. Pip installs the Python dependencies. The compilers must
+be available when the numerical commands run.
 
 ## Command reference
 
-Each installed console script accepts the same arguments as its `python3 -B -m`
-module invocation (`--version` prints the package version). Commands marked
-**read-only** never modify panels, issue work requests, or write SQLite state.
+Each installed command accepts `--help` and `--version`. From the checkout,
+`python3 -B -m MODULE` accepts the same arguments. Use a fresh `--out`
+directory for each report unless you are replaying a saved analysis.
 
-| Console command | Module form | Mode | Purpose & detailed docs |
-|---|---|---|---|
-| `adaptive-kinship` | `python3 -B -m adaptive_kinship` | Read-only on inputs | Structure-aware pair screen, 20-seed stability, matched background and first-degree review ([adaptive_kinship/README.md](adaptive_kinship/README.md)) |
-| `genetic-network` | `python3 -B -m genetic_network` | Read-only (preview / `placements` / `calibrate` / `concordance` / `reconsider`); stateful with `--state` | Dated `expand`, modern `place`, single-hop `placements`/`calibrate`, dual-carrier `concordance`, `reconsider`, and batch workers ([FORMAT.md](FORMAT.md)) |
-| `genetic-network-pedigrees` | `python3 -B -m genetic_network.pedigrees` | Read-only | Multi-hop intermediary search, group comparison, and dated trio feasibility ([PEDIGREES.md](PEDIGREES.md)) |
-| `genetic-network-loci` | `python3 -B -m genetic_network.loci` | Read-only | Chromosome-interval indexing, 3–4-person overlaps, and partner-switch junctions ([LOCI.md](LOCI.md), [BREAKPOINTS.md](BREAKPOINTS.md)) |
-| `genetic-network-lineages` | `python3 -B -m genetic_network.lineages` | Read-only | Direct Y/mtDNA branch search, bulk sweeps, trio checks, and optional reference-tree projection ([LINEAGE_SEARCH.md](LINEAGE_SEARCH.md)) |
-| `genetic-kinship` | `python3 -B -m genetic_kinship` | Read-only | Joint 3–6-person pedigree fits, local copy comparisons, and breakpoint reviews ([genetic_kinship/README.md](genetic_kinship/README.md)) |
+| Installed command | Module | Purpose |
+|---|---|---|
+| `adaptive-kinship` | `adaptive_kinship` | Screen pairs, test stability, compare matched pairs and review first-degree relationships |
+| `genetic-network` | `genetic_network` | Follow measured links, check placements and manage measurement requests |
+| `genetic-network-pedigrees` | `genetic_network.pedigrees` | Find intermediaries and test family roles against dates |
+| `genetic-network-loci` | `genetic_network.loci` | Find overlapping intervals and changes of partner |
+| `genetic-network-lineages` | `genetic_network.lineages` | Compare Y-chromosome and mitochondrial branches |
+| `genetic-kinship` | `genetic_kinship` | Fit joint histories and compare local inheritance patterns |
 
----
+## Screen prepared genotypes
 
-## 1. Screen pairs from prepared genotypes (`adaptive-kinship`)
+[Adaptive Kinship](adaptive_kinship/README.md#prepare-the-panel) accounts
+for differences in background sharing across populations. It fits a model
+on one set of chromosomes and predicts how often each pair should differ
+on the held-out chromosomes. Regional analysis refines that expectation
+along each chromosome.
 
-Start with [Adaptive Kinship](adaptive_kinship/README.md) when you have a
-prepared pseudo-haploid genotype panel (`panel.tsv`, packed `panel.npz`, and
-GRCh37 `markers.snp`). It cross-fits background sharing across held-out
-chromosomes, tests whether candidate `12 cM` windows recur across 20 marker
-selections (all markers and transversions), and ranks leads against matched
-background peers. Screening leaves network records untouched.
+Use a roster (`panel.tsv`), packed genotypes (`panel.npz`) and an ordered
+GRCh37 map (`markers.snp`). The [experimental helpers](tools/experimental/README.md)
+can prepare these files from public archives. For the synthetic example,
+generate the bundle and run the following commands in the same shell.
 
 ```sh
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
 mkdir -p work
 python3 -B adaptive_kinship/tests/synthetic_panel.py --family work/demo
-cd work/demo
 
-adaptive-kinship screen --roster panel.tsv --archive panel.npz --snp markers.snp \
-    --out results/screen --moments cache/moments.npz --all-pairs
-adaptive-kinship stability --roster panel.tsv --archive panel.npz --snp markers.snp \
-    --out results/stability --moments cache/moments.npz --workers 4
-adaptive-kinship background --roster panel.tsv --archive panel.npz --snp markers.snp \
-    --out results/background --cache cache/background --workers 4
+bundle=work/demo
+adaptive-kinship screen --roster "$bundle/panel.tsv" --archive "$bundle/panel.npz" \
+    --snp "$bundle/markers.snp" --out work/screen --moments work/moments.npz
+adaptive-kinship stability --roster "$bundle/panel.tsv" --archive "$bundle/panel.npz" \
+    --snp "$bundle/markers.snp" --out work/stability --moments work/moments.npz
+adaptive-kinship background --roster "$bundle/panel.tsv" --archive "$bundle/panel.npz" \
+    --snp "$bundle/markers.snp" --out work/background --cache work/checkpoints
 ```
 
-When independent evidence supports first-degree kinship, compare a parent
-and child (S08 and S10 here) with full siblings (S10 and S11). Run this
-optional check from the same demo directory.
+| Report | What to check |
+|---|---|
+| `work/screen/screen.tsv` | Resolve identity warnings before interpreting flagged pairs. Add `--all-pairs` to `screen` to see exclusions and unflagged pairs. |
+| `work/stability/pairs.tsv` | Check whether the same interval recurs across marker selections. Use `draws.tsv` and `tracks.tsv` to see how its position changes. |
+| `work/background/pairs.tsv` | Compare the signal with matched pairs. A high rank among few suitable comparisons gives limited evidence. |
+
+### Review a first-degree pair
+
+Use the experimental [first-degree review](adaptive_kinship/README.md#compare-full-siblings-with-a-parent-and-child)
+when independent evidence supports that degree of kinship. The demo
+includes a parent and child (`S08` and `S10`) and full siblings (`S10`
+and `S11`). Keep the full panel for background estimation.
 
 ```sh
-adaptive-kinship first-degree --roster panel.tsv --archive panel.npz --snp markers.snp \
-    --pair S08 S10 --pair S10 S11 --moments cache/moments.npz --out results/review
+adaptive-kinship first-degree --roster "$bundle/panel.tsv" --archive "$bundle/panel.npz" \
+    --snp "$bundle/markers.snp" --pair S08 S10 --pair S10 S11 \
+    --moments work/moments.npz --out work/review
 ```
 
-In `results/review/summary.tsv`, positive `delta` favors siblings and
-negative `delta` favors a parent and child. Compare both marker sets and
-the sensitivity ranges. Supply external runs of homozygosity with `--roh`
-to check their influence. The local copy probabilities assume full siblings
-and cannot establish segment boundaries.
+For conditional results in `work/review/summary.tsv`, a positive `delta`
+favors siblings and a negative value favors a parent and child. Check
+whether the preference holds across marker sets and chromosome omissions.
+Use `--roh` to test the effect of independently estimated runs of homozygosity.
 
-Review identity holds, transversion replication, allele balance, and dates
-before exporting accepted pairs into a portable [panel](FORMAT.md#input-panel)
-(`panel.jsonl`) and optional family evidence file (`evidence.jsonl`). Deep
-ancestry structure can distort global mismatch baselines in both directions:
-low-heterozygosity populations such as Mesolithic Western Hunter-Gatherers sit
-well below later European mismatch rates, so a global screen can flag an
-opposite-sex first-degree pair as an identical duplicate while inflating
-unrelated foragers separated by nearly a millennium into apparent close
-relatives. Audit identity holds against genetic sex, skeletal codes, and
-within-ancestry mismatch ratios, and evaluate candidate segments against
-ancestry-matched local peers alongside any global background pool.
+### Choose a counting backend
 
----
+Adaptive Kinship and the [global prescreen](#prescreen-a-large-archive)
+decode adjacent genotype calls in a single lookup per packed byte. Both
+use NumPy by default. A GPU can count sites observed in both profiles
+and mismatches at those sites, across all markers and separately across
+transversions. Model fitting stays on the CPU, as do Adaptive Kinship's
+frequency weighting and segment checks.
 
-## 2. Read-only network searches (`genetic_network`)
+| Hardware | Option | Runtime |
+|---|---|---|
+| CPU | `--count-backend numpy` | No GPU libraries required |
+| NVIDIA GPU | `--count-backend cuda` | NVIDIA driver and NVRTC with its builtins |
+| AMD GPU | `--count-backend rocm` | HIP runtime and HIPRTC |
 
-All examples below work offline with Python 3.10+ stdlib only using the bundled
-Erfurt and Tàrrega panel (`applications/jewish/update/outputs/panel.jsonl`).
-Supply a fresh `--out` directory each time.
+All Adaptive Kinship commands accept these options. If the requested
+backend cannot start, check the [runtime library paths](adaptive_kinship/README.md#gpu-counting-and-regional-memory).
+To compare with the saved CPU run, replay the stability analysis on
+NVIDIA as shown, or replace `cuda` with `rocm` on AMD. Omitting
+`--moments` forces a fresh calculation of the genome-wide counts.
+
+```sh
+adaptive-kinship stability --roster "$bundle/panel.tsv" --archive "$bundle/panel.npz" \
+    --snp "$bundle/markers.snp" --out work/stability --count-backend cuda --replay
+```
+
+### Manage memory and reuse results
+
+**GPU workspace.** Both screens split comparisons into blocks sized
+to fit the available device memory. Use `--gpu-memory-mib` with a GPU
+backend to cap the counting buffers in mebibytes. Smaller blocks can
+require more transfers. The driver and compiler use additional memory.
+
+**System RAM.** Pair matrices grow quadratically with the number of
+profiles. In Adaptive Kinship, `--pair-batch-size` sets how many pairs
+receive regional corrections together in `stability`, `background` and
+`first-degree`. Smaller batches reduce temporary storage.
+If all scorable pairs fit in a batch,
+`stability` and `background` can keep their window corrections during
+scoring. Otherwise they save RAM by recalculating corrections for the
+pairs selected for segment review. Use `--workers` on these two commands
+to set the number of CPU processes for segment checks.
+
+**Caches and replay.** For identical inputs, `screen`, `stability` and
+`first-degree` can share a `--moments` file across backends. A cache hit
+skips genome-wide counting. Regional windows still need their own counts.
+Use a new file when inputs change. `background` stores statistics and
+resumable checkpoints under `--cache`. Keep a single writer per cache.
+
+Keep `implementation.tsv` with the results. Adaptive Kinship's `--replay`
+compares tables without overwriting them and requires the original code.
+Changing the implementation starts a separate set of background checkpoints.
+
+### Prescreen a large archive
+
+The experimental `prescreen_global.py` script runs from the source
+checkout. It ranks genome-wide leads using its own population model.
+By default it samples a single allele at heterozygous sites, whereas
+Adaptive Kinship retains those calls in its mismatch counts.
+
+To check only for duplicate profiles on the demo bundle, run
+
+```sh
+python3 -B tools/experimental/prescreen_global.py --bundle "$bundle" \
+    --identity-only --out work/identity
+```
+
+Inspect `work/identity/identity_audit.tsv`. On a study panel, omit
+`--identity-only` and choose a fresh output directory to produce
+`prescreen_leads.tsv` and `embedding.npz` for [follow-up checks](tools/experimental/README.md).
+Query options narrow the duplicate check and filter reported leads.
+The full prescreen still fits and scores the panel. Add `--audit-counts`
+to CPU and GPU runs to [compare count digests](tools/experimental/README.md#decoding-and-optional-gpu-counting).
+
+The [global prescreen benchmark](tools/experimental/prescreen_benchmark/batching.md)
+and [Adaptive Kinship benchmark](adaptive_kinship/PERFORMANCE.md) distinguish
+counting tests from complete runs and document the memory tradeoffs.
+
+### Carry evidence into a network
+
+Review identity, repeated assays, coverage, damage, dates and transversion
+support. Check possible duplicates against ancestry-matched comparisons.
+A low background mismatch rate can make unrelated people look unusually
+similar in a pooled screen.
+
+Keep leads, identity holds and family roles in the [pedigree evidence file](PEDIGREES.md#the-optional-file)
+bound to the [panel](FORMAT.md#input-panel). Adding a measured link
+requires [independent segment evidence](FORMAT.md#returning-an-independent-measurement).
+
+## Search a reviewed network
+
+These offline examples use only the Python standard library. They write
+reports to `--out`, leave panels and registers unchanged and issue no
+requests. Set `panel` once for the Erfurt and Tàrrega examples. For a
+[public network release](https://github.com/dgoldman0/genetic-networks),
+use its own identifiers and evidence files.
 
 ### Preview expansion and modern placement
 
@@ -113,74 +200,89 @@ Supply a fresh `--out` directory each time.
 panel=applications/jewish/update/outputs/panel.jsonl
 python3 -B -m genetic_network expand "$panel"
 python3 -B -m genetic_network expand "$panel" --root ROQ4
-python3 -B -m genetic_network place "$panel" B0010
+python3 -B -m genetic_network place "$panel" B0063 --out work/placement
 ```
 
-Without `--state`, these commands preview the summary and proposed checks
-read-only. Append `--out work/example` to write four tables (`summary`,
-`routes`, `queue`, and `reviews`).
+`expand` follows supported links from registered origins or a named
+historical person. Each step goes to someone with an equal or earlier
+mean date. The queue spreads checks across origins and favors new
+destinations. The ranking reflects sampling opportunities.
 
-* **Expansion (`expand`)** searches from registered origins or a named burial.
-  At every step the next person must have an equal or earlier mean date. The
-  queue favors new destinations, spreads checks across people, and prioritizes
-  higher peer coverage and additional measured leads—which reflects sampling
-  opportunities rather than biological probability.
-* **Placement (`place`)** starts from one registered modern participant's
-  screened windows and carries the surviving overlap across supported
-  historical links (requiring at least 4 cM and overlapping physical
-  coordinates in the bundled panel). Each step is a **single-hop placement**:
-  the modern window matches the starting burial directly and extends across a
-  supported historical link on the overlapping stretch, with no requirement
-  that the modern window match the destination burial directly. Even an
-  unbroken overlap leaves the identity of the inherited chromosome copy
-  unresolved. The [backward search comparison](https://github.com/dgoldman0/adna-cross-site-kinship/tree/4f9a783bc6b0436f9ee9f1be7d7a84d3b447c447/19_backward_snowball)
-  supports keeping these placement priorities unchanged.
+`place` starts with a modern participant's screened interval at a
+historical origin. Each step keeps the overlap with the next supported
+link in both physical and genetic coordinates. A route can continue
+while the surviving interval meets the panel minimum, even without a
+direct modern match at the destination. Whether the same chromosome
+copy was shared throughout remains open.
 
-### Search through relatives, intermediaries, and groups (`pedigrees`)
+In `work/placement/routes.tsv`, find the path containing `>`. Compare its
+coordinates with the starting row for the same `seed`. The interval
+narrows where it crosses the measured link. See `queue.tsv` for proposed
+checks, `reviews.tsv` for previous decisions and `summary.tsv` for the
+panel digest. The [backward search comparison](https://github.com/dgoldman0/adna-cross-site-kinship/tree/4f9a783bc6b0436f9ee9f1be7d7a84d3b447c447/19_backward_snowball)
+examines how changes in priority affect the search.
 
-The [dated kinship search](PEDIGREES.md) inspects pairs connected through one
-or two intermediaries by default, evaluates which family configurations fit
-recorded roles and uncertain calendar ranges, and compares disconnected groups
-using external pair measurements. Separate evidence files can preserve
-genome-wide leads that lack a localized `12 cM` segment. Both genetic evidence
-and calendar compatibility are reported separately, and the register is read
-only.
+### Check placements and missing pairs
 
 ```sh
-python3 -B -m genetic_network.pedigrees applications/jewish/update/outputs/panel.jsonl \
-    --chains --out work/dated
+python3 -B -m genetic_network placements "$panel" --out work/current
+python3 -B -m genetic_network calibrate "$panel" \
+    --blocks applications/jewish/measurement/outputs/blocks.tsv --out work/overlap-check
+python3 -B -m genetic_network concordance "$panel" --out work/concordance
 ```
 
-See [PEDIGREES.md](PEDIGREES.md#search-through-several-people) for multi-hop
-path options, single-intermediary searches (`--between`), and group
-comparisons.
+| Audit | What it checks |
+|---|---|
+| `placements` | Follow every registered start and report the surviving intervals and references at each destination. |
+| [`calibrate`](FORMAT.md#matched-reassignment) | Keep measured links fixed and reassign whole sets of starting intervals among comparable historical people. Compare the resulting reach with the observed reach. |
+| [`concordance`](FORMAT.md#dual-carrier-concordance) | Find modern pairs whose screened interval matches both historical people where their measured link overlaps it. Original genotypes are needed to distinguish matches on opposite chromosome copies. |
 
-### Index chromosome regions and partner changes (`loci`)
+The `block` and `person` columns in `--blocks` define the groups used for
+`calibrate`. Supply the same file to `concordance` for a matched check.
 
-The [locus search](LOCI.md) collects overlapping intervals across all
-historical pairs and identifies loci where three or four people share support
-on every comparison, reporting family groups, dates, sources, and references.
+[`reconsider`](FORMAT.md#external-review) ranks unlinked historical pairs
+with shared contacts and lists missing external checks. Replace the
+example method with the study's methods and versions.
 
 ```sh
-python3 -B -m genetic_network.loci applications/jewish/update/outputs/panel.jsonl \
-    --region 10 79258451 92472343 --out work/chr10
+mkdir -p work
+printf '%s\n' '{"example":{"version":"demo","modes":["all","transversions"]}}' > work/methods.json
+python3 -B -m genetic_network reconsider "$panel" \
+    --methods work/methods.json --out work/reconsider
 ```
 
-Add `--junctions 2` (and omit `--region` to scan all chromosomes) to flag
-staggered matches that overlap or sit within 2 cM of a partner change
-(`junctions.tsv`). The [breakpoint review](BREAKPOINTS.md) uses the original
-markers to compare short gaps, overlapping matches, and distinct parental
-copies without assigning an ancestral date or modifying the network. Family
-controls matter heavily when multiple intervals come from close relatives.
+The audits can read accepted returns with `--state`. Only `expand` and
+`place` can issue requests with that option.
 
-### Search Y and mitochondrial lineages (`lineages`)
+### Look for relatives through intermediaries
 
-The [lineage search](LINEAGE_SEARCH.md) compares reported paternal and maternal
-branches directly, even when neither person has an autosomal segment. The
-companion lineage file preserves each call's source and resolution, and a
-[trio review](LINEAGE_SEARCH.md#test-a-family) checks which family histories
-require transmission along a given uniparental line. Shared labels alone do not
-establish relationship degree or age.
+```sh
+python3 -B -m genetic_network.pedigrees "$panel" --chains --out work/dated
+```
+
+The [dated pedigree search](PEDIGREES.md#search-through-several-people)
+ranks missing comparisons along paths through other people. Use `--between`
+to find an intermediary, `--trio` to compare family roles and dates, or
+`--groups` with `--measurements` to compare disconnected groups.
+
+### Find overlapping regions and changes of partner
+
+```sh
+python3 -B -m genetic_network.loci "$panel" --out work/loci
+```
+
+The [locus inventory](LOCI.md) lists groups whose pairwise comparisons
+all support a common interval. Use `--region CHROM FIRST_BP LAST_BP` to
+focus on a physical range. Add `--junctions MAX_GAP_CM` to find places
+where a person's match with one partner overlaps or ends near the start
+of a match with another. The [breakpoint review](BREAKPOINTS.md) tests
+alternative explanations using marker observations.
+
+### Search Y-chromosome and mitochondrial lineages
+
+The [lineage search](LINEAGE_SEARCH.md) compares branches directly,
+including people with no measured autosomal link. This example uses
+the synthetic lineage files supplied with the checkout.
 
 ```sh
 d=examples/lineages
@@ -188,188 +290,123 @@ python3 -B -m genetic_network.lineages "$d/east.jsonl" "$d/east-calls.jsonl" \
     --start P --backward --out work/paternal
 ```
 
-Pass `--projection FILE` to run an [optional reference-tree comparison](LINEAGE_SEARCH.md#compare-names-on-another-reference-tree)
-matching reviewed archive labels at different tree depths without altering the
-underlying calls, or replace `--start` with `--sweep` for a read-only
-[all-pairs sweep](LINEAGE_SEARCH.md#sweep-all-pairs-across-a-panel-or-union)
-across a panel or union (supporting `--cross-panel`, `--max-gap`, and
-`--exact-only`). To subset a multi-panel release (standalone registry or
-legacy union-mapping release) into a self-contained cohort panel with
-rebound pedigrees, lineages, and projections, follow the
-[cohort extraction rules](LINEAGE_SEARCH.md#extracting-a-standalone-cohort-from-a-merged-release)
-(automated by [`tools/experimental/select_cohort.py`](tools/experimental/README.md)).
+To search across a panel or union, replace `--start P --backward` with
+[`--sweep`](LINEAGE_SEARCH.md#sweep-all-pairs-across-a-panel-or-union)
+and choose a fresh output directory. Use [`--projection`](LINEAGE_SEARCH.md#compare-names-on-another-reference-tree)
+to compare labels on a reviewed reference tree. A shared branch alone
+cannot establish relationship degree or age. For [family checks](LINEAGE_SEARCH.md#test-a-family)
+and [cohort extraction](LINEAGE_SEARCH.md#extracting-a-standalone-cohort-from-a-merged-release),
+keep the evidence bound to the correct panel digest.
 
-### Read-only network audits (`placements`, `calibrate`, `concordance`, `reconsider`)
+## Compare family histories and chromosome copies
 
-* **Recheck all participants (`placements`):** Follows every participant's
-  starts once across the current network (add `--state` to include accepted
-  returns) and records surviving coordinates and references at each reachable
-  destination without issuing requests:
+Genetic Kinship needs [ordered marker observations](genetic_kinship/README.md#prepare-observations).
+Pair scores and interval coordinates alone cannot reconstruct them.
 
-  ```sh
-  python3 -B -m genetic_network placements "$panel" --out work/current
-  ```
+| Command | Question |
+|---|---|
+| [`genetic-kinship path`](genetic_kinship/README.md#try-a-family-without-a-network) | Which histories fit an assumed parent–child path without a network? |
+| [`genetic-kinship network`](genetic_kinship/README.md#use-a-discovery-panel) | Which histories fit a trio or a longer reviewed path in a Discovery panel? |
+| [`genetic-kinship copies`](genetic_kinship/README.md#compare-local-chromosome-copies) | Which assignments of chromosome copies explain an overlap? |
+| [`genetic-kinship breakpoints`](genetic_kinship/README.md#review-a-change-of-partner) | Does the evidence favor a change of partner, a gap, an overlap or continued sharing? |
 
-* **Matched reassignment calibration (`calibrate`):** Keeps the observed
-  historical network fixed and permutes whole sets of starting intervals among
-  comparable people to measure how often single-hop placement produces
-  comparable reach by chance across overlap thresholds:
+Compare the leading histories across marker selections and chromosome
+omissions. The [synthetic family studies](applications/complex_kinship/README.md)
+and [paired comparison](applications/complex_kinship/fifth_relative/README.md)
+illustrate how to [report close alternatives](genetic_kinship/README.md#read-an-uncertain-comparison).
+For a supplied window, the experimental [local phase review](genetic_kinship/README.md#local-phase-review-experimental)
+uses a NumPy-only Python API to compare a sharing boundary with a phase
+switch. Its [model specification](genetic_kinship/PHASE_REVIEW_PLAN.md)
+describes the assumptions and when to withhold an assignment.
 
-  ```sh
-  python3 -B -m genetic_network calibrate applications/jewish/update/outputs/panel.jsonl \
-      --blocks applications/jewish/measurement/outputs/blocks.tsv \
-      --draws 9999 --seed 1348 --minima 4 5 6 7 8 10 12 --out work/overlap-check
-  ```
+## Track independent measurements
 
-* **Dual-carrier same-locus concordance (`concordance`):** Tightens placement
-  to closed same-locus triangles where the same modern seed matches *both*
-  ends of a measured historical link on an overlapping stretch (undirected
-  across contemporaneous dates, reading confirmed links in `--state` read-only).
-  Pass `--blocks` with the same `block`/`person` TSV to run matched-block
-  reassignment calibration for quartets, binned loci, and participants
-  (see [FORMAT.md](FORMAT.md#dual-carrier-concordance)):
+Adding `--state` to `expand` or `place` records requests and reviewed
+returns in a local SQLite register. Each register belongs to a specific
+panel digest and measurement protocol. If either changes, use a new
+register and keep the original for replay.
 
-  ```sh
-  python3 -B -m genetic_network concordance "$panel" --out work/concordance
-  ```
-
-* **Reconsider unlinked pairs through shared contacts (`reconsider`):** Lists
-  historical pairs that share an intermediary (prioritizing overlapping
-  intervals) and reports which external method checks are missing from an
-  external [review catalog](FORMAT.md#external-review):
-
-  ```sh
-  printf '%s\n' '{"example":{"version":"1","modes":["all","transversions"]}}' > work/methods.json
-  python3 -B -m genetic_network reconsider "$panel" --methods work/methods.json --out work/review
-  ```
-
-Single-hop `place` and `placements` trace overlaps above the panel's length
-floor, keeping cross-era search selective while omitting shorter direct tracts.
-When diploid calls are available, direct modern-to-ancient diploid conflict
-checks separate shared single-copy haplotypes from endogamous-population array
-false positives, and dual-carrier `concordance` narrows candidates further
-before downstream genotype checks distinguish single-copy sharing from
-opposite-homolog bridges.
-
----
-
-## 3. Fit joint families and local copies (`genetic-kinship`)
-
-Install Discovery and Genetic Kinship (`python3 -m pip install . ./genetic_kinship`)
-to compare competing 3–6-person inheritance histories or local chromosome-copy
-assignments directly on ordered single-allele observations.
-
-* **From a Discovery panel:** The [network command](genetic_kinship/README.md#use-a-discovery-panel)
-  reads the panel, optional `evidence.jsonl`, and ordered marker calls,
-  comparing competing histories and recorded constraints without modifying any
-  link.
-* **Standalone without a network:** The [standalone example](genetic_kinship/README.md#try-a-family-without-a-network)
-  fits assumed paths directly on synthetic calls.
-* **Complex multi-relative comparisons:** A [synthetic four-person pilot](applications/complex_kinship/README.md)
-  and a [paired five-relative test](applications/complex_kinship/fifth_relative/README.md)
-  illustrate how to [report competing histories](genetic_kinship/README.md#read-an-uncertain-comparison)
-  when rankings shift across marker selections or chromosome omissions.
-* **Experimental local phase review (Python API only):** The pure-NumPy
-  `genetic_kinship.phase_review` subpackage compares sharing boundaries against
-  phase switches on a supplied window (`PDS`, `PSS`, `PDDS`, or `PPS`) without
-  a C++ compiler or Discovery. See the
-  [local phase review guide](genetic_kinship/README.md#local-phase-review-experimental)
-  for typed inputs, focal-carrier selection, window-width guidance, and
-  sub-trio decomposition, and the
-  [v0 specification](genetic_kinship/PHASE_REVIEW_PLAN.md) for the underlying
-  model contract.
-
----
-
-## 4. Stateful registers, return files, and batch workers
-
-For iterative studies where new pairwise measurements arrive in rounds,
-`genetic_network` tracks pending requests and accepted returns in a local
-SQLite register (`--state`). The bundled [Erfurt and Tàrrega application](applications/jewish/README.md)
-and its [updated survey release](applications/jewish/update/README.md) preserve
-the main `12 cM` panel, an exploratory shorter-segment panel, and the archived
-initial panel for replay.
-
-### Save requests and ingest reviewed returns
+### Issue requests and review returns
 
 ```sh
+mkdir -p work
 panel=applications/jewish/update/outputs/panel.jsonl
-python3 -B -m genetic_network expand "$panel" --state work/jewish-10.sqlite
-python3 -B -m genetic_network expand "$panel" --state work/jewish-10.sqlite \
+python3 -B -m genetic_network expand "$panel" --state work/search.db --out work/requests
+```
+
+`work/requests/queue.tsv` identifies each pair, its assays and the
+proposed interval. Requests remain pending until the study supplies a
+[return file](FORMAT.md#returning-an-independent-measurement). Apply
+that file to the register that issued the requests.
+
+```sh
+python3 -B -m genetic_network expand "$panel" --state work/search.db \
     --returns work/measurements.jsonl --out work/after-review
 ```
 
-Each request records the panel digest, pair, and proposed interval; rerunning
-returns open work without duplicating requests. The originating study computes
-the underlying raw-genome or imputed measurements on two disjoint reserved
-marker sets and supplies a [return file](FORMAT.md#returning-an-independent-measurement).
-The default protocol enforces a `12 cM` minimum autosomal tract length
-(`reserved-autosomal-ibd1-v1`); pass `--min-tract-cm X` on `expand` or `place`
-when a study's calibration supports another threshold, binding the register to
-its explicit protocol string. Conflicting returns abort the transaction;
-identical returns are idempotent. A new panel revision or protocol requires a
-new database (keep the previous register for replay).
+The study checks each tract on disjoint sets of reserved markers.
+Only supported segments open new paths. Repeating an identical return
+has no effect. A conflicting return aborts the transaction.
 
-### Advance automatically from an observation directory
+If calibration supports a different minimum tract length, set
+`--min-tract-cm` when starting a new register and keep that setting
+on subsequent runs. This changes Discovery's measurement protocol
+and leaves Adaptive Kinship's stability criteria intact.
 
-When a separate measurement pipeline writes [one complete survey per historical pair](FORMAT.md#whole-pair-files),
-`--observations` ingests available files round by round, updating priorities
-after each committed round and exiting on `exhausted`, `waiting`, or
-`budget` (it never polls in the background):
+### Collect whole-pair surveys
+
+One [whole-pair survey](FORMAT.md#whole-pair-files) can answer several
+interval requests. Try an empty observation directory with a separate
+practice register to see which files the study needs to supply.
 
 ```sh
 mkdir -p work/observations
-python3 -B -m genetic_network expand "$panel" --state work/practice.sqlite \
-    --observations work/observations --limit 6 --rounds 10 --out work/initial
+python3 -B -m genetic_network expand "$panel" --state work/practice.db \
+    --observations work/observations --out work/initial
 ```
 
-External pipelines can read `pairs.tsv` (survey IDs and file names) and
-`samples.tsv` (unique samples to prepare once), while `queue.tsv`,
-`attempts.tsv`, and `rounds.tsv` record unanswered selections and round-by-round
-reach changes. A malformed file rolls back only its round.
+`pairs.tsv` names the expected files and `samples.tsv` lists the samples
+to prepare. Rerun with a fresh output directory when files arrive.
+Use `--rounds` for successive batches. Each round commits separately,
+so a malformed file rolls back only its round.
 
-### Run an explicit local batch worker
+Inspect `attempts.tsv` and `rounds.tsv` for progress. The program stops
+when it runs out of comparisons (`exhausted`), needs more files (`waiting`)
+or reaches the round limit (`budget`).
 
-An optional [local batch worker](FORMAT.md#local-batch-workers) receives each
-batch of missing pairs and a deduplicated sample list, executes under explicit
-pair and wall-clock budgets, and returns checked observations. For the public
-[direct measurement example](applications/jewish/measurement/README.md) (using
-the 26-person archived panel and a prepared `$study` directory), put `--worker`
-last:
+### Run a local measurement worker
 
-```sh
-mkdir -p work/worker-files
-OPENBLAS_NUM_THREADS=1 nice -n 15 python3 -B -m genetic_network expand \
-    applications/jewish/automation/outputs/panel.jsonl --root ROQ4 \
-    --observations work/worker-files --state work/worker.sqlite \
-    --limit 6 --rounds 10 --max-pairs 12 --seconds 180 --out work/worker-first \
-    --worker python3 -B "$study/worker.py" "$study/work/worker"
-```
+To have Discovery launch a [trusted local worker](FORMAT.md#local-batch-workers),
+supply `--observations` and put `--worker` last. Set `--limit` for the
+batch size, `--rounds` for the batch count, `--max-pairs` for total pair
+selections and `--seconds` for the worker time budget. Discovery passes
+the batch directory to the worker and validates completed surveys before
+publishing them in the observation directory.
 
-The [automated replay](applications/jewish/automation/README.md) reproduces
-both `placements` and `calibrate` on 60 historical surveys, increasing
-participants with a continuous interval from 4 to 32.
-
----
+The [direct measurement example](applications/jewish/measurement/README.md#reproducing-the-checks)
+requires a separately prepared public marker cache. To check the search
+without preparing that cache, use the [archived replay](applications/jewish/automation/README.md#reproduce-the-replay).
 
 ## Verify
+
+Run the Discovery tests and archived replays from the source root.
 
 ```sh
 python3 -B verify.py
 ```
 
-This runs the full unit test suite (including guide link and anchor checks),
-the two-step example, the automated replay of 325 historical surveys, the
-updated network comparison across 1,916 public participants, the measurement
-replay, both matched reassignment checks, and the archived four- and
-five-person simulations. With a local copy of the source study,
-`python3 -B verify.py --source ../jewish-genetics` also rebuilds the inputs
-from pinned Git revisions in a temporary directory. See the
-[design and acceptance tests](DESIGN.md) and
-[public application report](applications/jewish/README.md).
+This checks documentation links, network searches, measurement exchange,
+matched reassignment and archived pedigree comparisons. Use `--source`
+with a local `jewish-genetics` checkout to rebuild inputs from pinned revisions.
+The [contributor guide](CONTRIBUTING.md#verification-before-opening-a-pr)
+lists the separate numerical, experimental and GPU tests.
+
+* [Design and acceptance tests](DESIGN.md), [public application](applications/jewish/README.md)
+  and [updated survey](applications/jewish/update/README.md)
+* [Proposed cluster inference](CLUSTER_INFERENCE.md), [archived lineage design](LINEAGES.md)
+  and [open questions](NOTES.md)
 
 ## License
 
-Licensed under the [MIT License](LICENSE). Upstream public genomic datasets
-referenced by the bundled example application remain governed by their original
-terms and citation requirements.
+The code uses the [MIT License](LICENSE). Public datasets retain their
+original terms and citation requirements.
