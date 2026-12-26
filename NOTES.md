@@ -53,6 +53,12 @@ anomalies while keeping biological quality warnings non-overridable.
 
 ## Archive-wide screening, cache reuse, and optional GPU/NPU acceleration
 
+The experimental [global prescreen](tools/experimental/prescreen_benchmark/README.md)
+now supports AMD GPU counting. On 93,920,365 pairs the audited run took
+348.95 seconds against 948.34 seconds on 16 CPU threads. The returned
+count matrices and all five result files matched. The installed Adaptive
+Kinship package has separate counting and segment routines.
+
 **Proposed performance study for Adaptive Kinship.** Use a multi-continental
 archive sweep (such as the 19.67M-pair, 6,273-person AADR sweep in
 `adna-cross-site-kinship` Study 49) as a starting workload. Time genome-wide

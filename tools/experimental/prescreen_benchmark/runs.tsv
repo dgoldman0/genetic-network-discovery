@@ -1,0 +1,4 @@
+backend	audit	elapsed_seconds	load_seconds	count_seconds	hash_seconds	peak_process_kib	user_cpu_seconds	system_cpu_seconds
+numpy	yes	948.34	105.741772	621.592825	39.863470	63488956	9536.35	114.93
+rocm	yes	348.95	104.715039	25.398667	39.491923	63576148	351.45	25.97
+rocm	no	312.47	NA	NA	NA	63578792	314.73	26.15

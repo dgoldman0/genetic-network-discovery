@@ -5,8 +5,9 @@ Operates strictly on a prepared Adaptive Kinship packed bundle directory
 (panel.tsv, markers.snp, panel.npz — e.g. from pack_panel.py or merge_panels.py)
 with zero archive-specific metadata or geographic assumptions:
 
-  1. Single-pass 22-autosome exact BLAS GEMM accumulation across 3 disjoint
-     chromosome folds (chrom % 3 == 0, 1, 2) for all markers and transversions.
+  1. Exact overlap and mismatch counts across 3 disjoint chromosome folds
+     (chrom % 3 == 0, 1, 2) for all markers and transversions. NumPy is the
+     default. Optional ROCm counting leaves the statistical analysis on CPU.
   2. Uniform-overlap-mask 22-autosome duplicate-skeleton guard: when screening
      query rows against a larger panel (--query-bundle / --query-ids) or mixed-
      density bundles (--uniform-bundle-mask), per-chromosome unrelated baseline
@@ -20,12 +21,13 @@ with zero archive-specific metadata or geographic assumptions:
      --basis-ids) so dense connected pedigrees can be projected out-of-sample
      onto a kin-free ancestry basis without distorting SVD axes or embeddings.
 
-Requires only Python 3.10+ and NumPy. Emits read-only review tables only.
+Requires only Python 3.10+ and NumPy by default. Emits review files only.
 """
 from __future__ import annotations
 
 import argparse
 from collections import defaultdict
+from contextlib import nullcontext
 import csv
 from dataclasses import dataclass
 from hashlib import sha256
@@ -304,6 +306,7 @@ def run_identity_audit(
     center_sample: int = 100_000,
     seed: int = 100,
     chunk: int = 16384,
+    count_block=_accumulate_gemm_block,
 ) -> tuple[list[dict], list[dict], int]:
     """22-autosome duplicate-skeleton guard with optional uniform-overlap marker masking.
 
@@ -347,10 +350,7 @@ def run_identity_audit(
         if n_m == 0:
             centers.append(dict(chrom=c, markers=0, median="NA"))
             continue
-        if query_idx is None:
-            ov_c, d_c = _accumulate_gemm_block(G_use[:, lo:hi], G_use[:, lo:hi], chunk=chunk)
-        else:
-            ov_c, d_c = _accumulate_gemm_block(G_q[:, lo:hi], G_use[:, lo:hi], chunk=chunk)
+        ov_c, d_c = count_block(G_q[:, lo:hi], G_use[:, lo:hi], chunk=chunk)
 
         # Compute unrelated baseline median strictly on non-self pairs
         if Q * n <= center_sample:
@@ -502,6 +502,7 @@ def fit_oof_svd(
     basis_idx: np.ndarray | None = None,
     min_ov_all: int = 20_000,
     min_ov_tv: int = 4_000,
+    count_block=_accumulate_gemm_block,
 ) -> dict:
     """Single-pass 3-fold chromosome-OOF low-rank SVD mismatch model for all SNPs and TVs.
 
@@ -539,14 +540,14 @@ def fit_oof_svd(
         lo, hi = np.searchsorted(smap.chrom, (c, c + 1))
         if hi <= lo:
             continue
-        ov_c, d_c = _accumulate_gemm_block(G[:, lo:hi], G[:, lo:hi], chunk=chunk)
+        ov_c, d_c = count_block(G[:, lo:hi], G[:, lo:hi], chunk=chunk)
         fold_ov_all[f_idx] += ov_c
         fold_d_all[f_idx] += d_c
 
         tv_idx = np.flatnonzero(smap.tv[lo:hi]) + lo
         if len(tv_idx) > 0:
             G_tv_c = G[:, tv_idx]
-            ov_t, d_t = _accumulate_gemm_block(G_tv_c, G_tv_c, chunk=chunk)
+            ov_t, d_t = count_block(G_tv_c, G_tv_c, chunk=chunk)
             fold_ov_tv[f_idx] += ov_t
             fold_d_tv[f_idx] += d_t
 
@@ -698,6 +699,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--bundle", type=Path, required=True,
                     help="Packed Adaptive Kinship bundle directory (panel.tsv, markers.snp, panel.npz)")
     ap.add_argument("--out", type=Path, required=True, help="Fresh output directory")
+    ap.add_argument("--count-backend", choices=("numpy", "rocm"), default="numpy",
+                    help="Compute overlap and mismatch counts with NumPy or the AMD HIP runtime")
+    ap.add_argument("--audit-counts", action="store_true",
+                    help="Record each count matrix pair's shape, time and SHA-256 in count_audit.tsv")
     ap.add_argument("--het-policy", choices=("pseudo-haploid", "missing", "reject"),
                     default="pseudo-haploid",
                     help="How to handle diploid heterozygotes in packed_mat (default: pseudo-haploid)")
@@ -758,6 +763,36 @@ def main(argv: list[str] | None = None) -> int:
         raise ValueError("--basis-col/--basis-ids cannot be combined with --identity-only")
 
     t0 = monotonic()
+    if args.count_backend == "rocm":
+        if __package__:
+            from .prescreen_rocm import RocmCounter
+        else:
+            from prescreen_rocm import RocmCounter
+        backend = RocmCounter()
+    else:
+        backend = nullcontext(_accumulate_gemm_block)
+    with backend as counter:
+        return _screen(args, t0, counter)
+
+
+def _screen(args: argparse.Namespace, t0: float, counter) -> int:
+    audit: list[dict] = []
+
+    def count_block(left, right, *, chunk):
+        if not args.audit_counts:
+            return counter(left, right, chunk=chunk)
+        start = monotonic()
+        ov, d = counter(left, right, chunk=chunk)
+        counted = monotonic()
+        digest = sha256(ov)
+        digest.update(d)
+        audit.append(dict(
+            block=len(audit) + 1, left=len(left), right=len(right), markers=left.shape[1],
+            sha256=digest.hexdigest(), count_seconds=round(counted - start, 6),
+            hash_seconds=round(monotonic() - counted, 6),
+        ))
+        return ov, d
+
     rows, smap, G, digests, n_het = load_packed_bundle(
         args.bundle,
         het_policy=args.het_policy,
@@ -835,6 +870,7 @@ def main(argv: list[str] | None = None) -> int:
 
     centers, dup_rows, dup_markers = run_identity_audit(
         G, smap, gids,
+        count_block=count_block,
         query_idx=query_idx,
         uniform_marker_mask=uniform_mask,
         min_chr_ov=args.dup_min_chr_ov,
@@ -871,6 +907,7 @@ def main(argv: list[str] | None = None) -> int:
             G_svd, smap_svd = G, smap
         oof = fit_oof_svd(
             G_svd, smap_svd,
+            count_block=count_block,
             rank=args.rank,
             svd_iter=args.svd_iter,
             seed=args.seed,
@@ -941,6 +978,10 @@ def main(argv: list[str] | None = None) -> int:
             npz_payload["r_all"] = r_all.astype(np.float32)
         np.savez_compressed(args.out / "embedding.npz", **npz_payload)
 
+    if args.audit_counts:
+        write_tsv(args.out / "count_audit.tsv", audit, [
+            "block", "left", "right", "markers", "sha256", "count_seconds", "hash_seconds",
+        ])
     elapsed = round(monotonic() - t0, 2)
     manifest = [
         dict(key="panel.tsv_sha256", value=digests["panel.tsv"]),
@@ -966,6 +1007,8 @@ def main(argv: list[str] | None = None) -> int:
         dict(key="min_ov_tv", value=str(args.min_ov_tv)),
         dict(key="elapsed_seconds", value=str(elapsed)),
     ]
+    if args.count_backend != "numpy" or args.audit_counts:
+        manifest.append(dict(key="count_backend", value=args.count_backend))
     write_tsv(args.out / "prescreen_manifest.tsv", manifest, ["key", "value"])
     return 0
 

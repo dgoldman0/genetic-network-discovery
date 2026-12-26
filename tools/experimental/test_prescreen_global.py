@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import csv
 from hashlib import sha256
+import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -15,6 +17,7 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
 import prescreen_global as pg
+import prescreen_rocm
 
 
 def _pack_dosages(G: np.ndarray) -> np.ndarray:
@@ -162,6 +165,28 @@ def _read_tsv(path: Path) -> list[dict[str, str]]:
 
 
 class PrescreenGlobalTests(unittest.TestCase):
+    def test_audit_counts_and_query_geometry(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bundle, *_ = _write_synthetic_bundle(root / "bundle", mixed_density=True)
+            common = ["--bundle", str(bundle), "--query-bundle", "query_1240k", "--identity-only"]
+            with patch("prescreen_rocm.C.CDLL", side_effect=OSError("no HIP runtime")):
+                with self.assertRaisesRegex(RuntimeError, "ROCM_PATH.*--count-backend numpy"):
+                    pg.main(common + ["--count-backend", "rocm", "--out", str(root / "missing")])
+                self.assertFalse((root / "missing").exists())
+                pg.main(common + ["--out", str(root / "default")])
+                pg.main(common + ["--audit-counts", "--out", str(root / "audit")])
+            self.assertFalse((root / "default" / "count_audit.tsv").exists())
+            for f in ("identity_centers.tsv", "identity_audit.tsv"):
+                self.assertEqual((root / "default" / f).read_bytes(), (root / "audit" / f).read_bytes())
+            records = _read_tsv(root / "audit" / "count_audit.tsv")
+            self.assertEqual([int(r["block"]) for r in records], list(range(1, 23)))
+            self.assertEqual({(r["left"], r["right"], r["markers"]) for r in records}, {("3", "39", "80")})
+            rows, _, g, *_ = pg.load_packed_bundle(bundle)
+            q = [i for i, row in enumerate(rows) if row["source_bundle"] == "query_1240k"]
+            ov, d = pg._accumulate_gemm_block(g[q, :80], g[:, :80])
+            self.assertEqual(records[0]["sha256"], sha256(ov.tobytes() + d.tobytes()).hexdigest())
+
     def test_recovers_duplicate_hold_and_relative_in_structured_panel(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -455,6 +480,58 @@ class PrescreenGlobalTests(unittest.TestCase):
                     "--bundle", str(bundle), "--out", str(root / "bad3"),
                     "--basis-col", "missing_col=isolated",
                 ])
+
+
+@unittest.skipUnless(os.environ.get("PRESCREEN_TEST_ROCM") == "1", "set PRESCREEN_TEST_ROCM=1 on AMD GPU")
+class RocmTests(unittest.TestCase):
+    def test_counts_against_numpy(self):
+        rng = np.random.default_rng(5)
+        with prescreen_rocm.RocmCounter() as counter:
+            for rows, markers, chunk in (
+                (1, 1, 1), (63, 31, 32), (64, 32, 32), (65, 33, 32),
+                (129, 511, 70), (131, 16389, 16384), (3, 76, 13),
+            ):
+                g = rng.integers(0, 3, size=(rows, markers), dtype=np.uint8)
+                g[0] = 2
+                for a, b in ((g, g.view()), (g[:11], g), (g[::-1], g), (g[:, ::2], g[:, ::2])):
+                    reference = pg._accumulate_gemm_block(a, b, chunk=chunk)
+                    actual = counter(a, b, chunk=chunk)
+                    for expected, observed in zip(reference, actual):
+                        self.assertEqual(observed.dtype, np.float32)
+                        self.assertEqual(observed.shape, expected.shape)
+                        self.assertEqual(observed.tobytes(), expected.tobytes())
+            with self.assertRaises(ValueError):
+                counter(g, g[:, :-1])
+            with self.assertRaises(ValueError):
+                counter(g, g, chunk=0)
+            for shape in ((65536, 1), (1, 2**24 + 1)):
+                oversized = np.broadcast_to(np.uint8(0), shape)
+                with self.assertRaisesRegex(ValueError, "dimensions"):
+                    counter(oversized, oversized)
+        self.assertFalse(counter._buffers)
+
+    def test_complete_screens_against_numpy(self):
+        def hashes(folder):
+            return [r["sha256"] for r in _read_tsv(folder / "count_audit.tsv")]
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bundle, *_ = _write_synthetic_bundle(root / "bundle", mixed_density=True)
+            for i, opts in enumerate((
+                ["--query-bundle", "query_1240k"],
+                ["--uniform-bundle-mask", "--basis-col", "source_bundle=dense"],
+                ["--query-bundle", "query_1240k", "--no-uniform-svd"],
+            )):
+                cpu, gpu = root / f"cpu{i}", root / f"gpu{i}"
+                for mode, path in (("numpy", cpu), ("rocm", gpu)):
+                    pg.main(["--bundle", str(bundle), "--out", str(path), "--count-backend", mode,
+                             "--audit-counts", "--all-pairs", "--rank", "2",
+                             "--min-ov-all", "1500", "--min-ov-tv", "400", *opts])
+                for f in ("identity_centers.tsv", "identity_audit.tsv", "calibration.tsv",
+                          "prescreen_leads.tsv", "embedding.npz"):
+                    self.assertEqual((cpu / f).read_bytes(), (gpu / f).read_bytes(), f)
+                self.assertEqual(len(hashes(cpu)), 66)
+                self.assertEqual(hashes(cpu), hashes(gpu))
 
 
 if __name__ == "__main__":

@@ -156,18 +156,20 @@ python3 -B tools/experimental/select_cohort.py graph \
 
 ## `prescreen_global.py` — Global OOF-SVD pre-screener & uniform-mask duplicate guard
 
-Operates strictly on a prepared packed bundle (`panel.tsv`, `markers.snp`,
-`panel.npz`) with zero archive-specific or geographic coupling. Runs a
-single-pass 22-autosome BLAS GEMM across three disjoint chromosome folds
-(`chrom % 3`), a uniform-overlap-mask 22-autosome duplicate-skeleton guard
-(`identity_audit.tsv`, `identity_centers.tsv`), and a 3-fold out-of-fold
-rank-`k` symmetric SVD mismatch screen with MAD calibration
-(`prescreen_leads.tsv`, `calibration.tsv`, plus a reusable `embedding.npz`
-for `stage2_validate.py`). Optionally fits each fold's eigenbasis strictly on a
-kin-free reference subset (`--basis-col COL=VAL` or `--basis-ids`, accepting a
-plain ID list or TSV such as `cohort_members.tsv`) and projects the remaining
-profiles out-of-sample via Wigner-damped Nyström extension so dense connected
-pedigrees do not absorb ancestry axes or distort `embedding.npz` coordinates:
+The prescreener reads a prepared packed bundle (`panel.tsv`, `markers.snp`,
+`panel.npz`). First it checks all 22 autosomes for duplicate profiles
+(`identity_audit.tsv`, `identity_centers.tsv`). A second pass counts overlaps
+and mismatches for all markers and separately for transversions. It groups
+chromosomes into three folds (`chrom % 3`) and uses two folds to predict
+expected mismatches in the third. The rank-`k` model and median absolute
+deviation calibration produce `prescreen_leads.tsv`, `calibration.tsv` and
+a reusable `embedding.npz` for `stage2_validate.py`.
+
+Use `--basis-col COL=VAL` or `--basis-ids` (a plain ID list or TSV such as
+`cohort_members.tsv`) to fit each fold on a reference subset. The prescreener
+projects the remaining profiles onto those axes by damped Nyström extension.
+Keeping close relatives outside the reference subset reduces the influence
+of large families on the ancestry model.
 
 ```sh
 # 1. All-vs-all multi-continental pre-screen:
@@ -192,6 +194,43 @@ python3 -B tools/experimental/prescreen_global.py \
   --basis-col cohort_role=isolated \
   --group-col cohort_role --cross-group-only --rank 25 \
   --out work/bipartite_prescreen
+```
+
+### Optional AMD GPU counting
+
+Add `--count-backend rocm` to any prescreen command to run the overlap and
+mismatch counts on an AMD GPU. The default `numpy` path runs on the CPU.
+Keep `prescreen_rocm.py` and `prescreen_counts.hip` beside the script. The
+GPU path loads the system HIP runtime and runtime compiler (`libamdhip64.so`
+and `libhiprtc.so`) from `$ROCM_PATH/lib` (default `/opt/rocm/lib`) or the
+system loader. It uses the first visible device and stops on errors.
+
+The kernel packs 32 markers per word. For each pair it counts positions
+called in both profiles and positions where the alleles differ within that
+intersection. The CPU still selects the marker grid, applies duplicate
+holds, fits the ancestry model, calibrates scores and ranks leads. Query
+options reduce the duplicate check to query rows against the panel. A full
+screen still fits and scores the entire panel before filtering the leads.
+
+For `Q` rows against `N` profiles the two result matrices occupy `8 × Q × N`
+bytes of device memory. Full screening uses `Q = N`. The GPU also holds
+buffers for batches of up to 16,384 markers. The host still needs the
+decoded calls and dense matrices for calibration. The GPU path supports
+up to 65,535 rows per side and 16,777,216 markers per chromosome count.
+This keeps integer totals within the exact range of the existing float32
+output format. Available memory can limit a run sooner.
+
+Use `--audit-counts` on both runs to compare counts before scoring. Each
+`count_audit.tsv` row identifies the call order, dimensions and SHA-256 of
+the row-major float32 overlap matrix followed by the mismatch matrix. The
+last two columns time counting (including device transfers) and hashing
+separately. Auditing adds a full read of every result matrix.
+See the [41-panel comparison](prescreen_benchmark/README.md) for the exact
+commands and timing limits. Run the optional device tests from the repository root.
+
+```sh
+PRESCREEN_TEST_ROCM=1 OPENBLAS_NUM_THREADS=1 python3 -B -m unittest discover \
+  -s tools/experimental -p test_prescreen_global.py -v
 ```
 
 ## `stage2_validate.py` — Parameterized Stage-2 nearest-peer validation runner
