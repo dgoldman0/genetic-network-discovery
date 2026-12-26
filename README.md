@@ -44,7 +44,9 @@ with others from similar backgrounds.
 Both tools decode packed genotypes on the CPU and use NumPy by default.
 Add `--count-backend cuda` for NVIDIA or `--count-backend rocm` for AMD
 to count overlapping calls and mismatches on the GPU. Switching backends
-preserves each screen's statistical model.
+preserves each screen's statistical model. For repeated reviews on an
+unchanged panel, Adaptive Kinship can [reuse the fitted background](https://github.com/dgoldman0/genetic-network-discovery/blob/main/GUIDE.md#manage-memory-and-reuse-results)
+even when the list of nominated pairs changes.
 
 The [screening guide](https://github.com/dgoldman0/genetic-network-discovery/blob/main/GUIDE.md#choose-a-counting-backend)
 explains how to limit GPU memory and choose a regional batch size.

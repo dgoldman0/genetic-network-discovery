@@ -10,6 +10,7 @@ from scipy.sparse import csr_matrix
 
 from adaptive_kinship.adaptive import chromosome_multiplier, segment_disposition
 from adaptive_kinship.panels import Panel, moments
+from adaptive_kinship.regional import _prepare, _select
 from adaptive_kinship.regional import compiler, correction, intervals, regional_fit, select, similarity
 from adaptive_kinship.regional_segments import overlap, physical
 
@@ -64,6 +65,22 @@ class Regional(unittest.TestCase):
         with self.assertRaises(ValueError):
             select(self.func, i, j, family+1, match)
 
+    def test_named_rankings_keep_full_donor_pool(self):
+        n = 45
+        family = np.arange(n)
+        family[43] = family[17]
+        i = np.array([1, 5, 17])
+        j = np.array([44, 17, 44])
+        match = np.random.default_rng(2).integers(1, 4, size=(n, n))/4
+        full = select(self.func, i, j, family, match)
+        recipients = np.union1d(i, j)
+        compact = _prepare(i, j, family, match[recipients], recipients)
+        self.assertEqual(compact[1].shape, (4, n))
+        for direct, named in zip(full, _select(self.func, i, j, family, *compact)):
+            np.testing.assert_array_equal(direct, named)
+        with self.assertRaisesRegex(ValueError, "Missing recipient"):
+            _prepare(i, j, family, match[recipients[1:]], recipients[1:])
+
     def test_held_chromosomes_do_not_choose_peers(self):
         weights = ((1., 0.), (.5, .5), (.49, .51))
         obj = SimpleNamespace(members=[dict(held=0, idx=i, component=i, weight=x, path=str(k))
@@ -71,6 +88,8 @@ class Regional(unittest.TestCase):
         sums = np.zeros((3, 2, 3, 3, 3))
         sums[1:, 0, 0] = np.diag([100, 25, 100])
         components, match = similarity(obj, sums, 0)
+        _, selected = similarity(obj, sums, 0, np.array([0, 2]))
+        np.testing.assert_array_equal(selected, match[[0, 2]])
         self.assertEqual(match[0, 1], .125)
         self.assertEqual(match[0, 2], 0)
         sums[0] = 1e8

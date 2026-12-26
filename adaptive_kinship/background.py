@@ -144,7 +144,7 @@ def public_data(args):
     p = load_panel(args.roster, args.archive, args.snp)
     with counter(args.count_backend, args.gpu_memory_mib) as device:
         sums = moments(p, args.cache/"panel"/(p.fingerprint()+".moments.npz"), counter=device)
-        result = cross_fit(sums)
+        result = cross_fit(sums, cache=getattr(args, "fit_cache", None), panel_key=p.fingerprint())
         apply_quality(result, p.rows)
         if not np.any(np.triu(result.reason == 0, 1)):
             empty = np.empty(0, np.int64)

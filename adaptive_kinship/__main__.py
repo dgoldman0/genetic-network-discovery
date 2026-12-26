@@ -27,6 +27,8 @@ def parser():
         mode.add_argument("--snp", required=True, type=Path, help="Ordered GRCh37 marker map")
         mode.add_argument("--out", required=True, type=Path, help="Fresh directory of result tables")
         mode.add_argument("--replay", action="store_true", help="Compare with existing tables in --out")
+        mode.add_argument("--fit-cache", type=Path,
+                          help="Optional reusable global fit NPZ for unchanged inputs and implementation")
         mode.add_argument("--count-backend", choices=("numpy", "cuda", "rocm"), default="numpy",
                           help="Compute overlaps and diploid mismatches on CPU, NVIDIA or AMD")
         mode.add_argument("--gpu-memory-mib", type=int,
@@ -52,6 +54,13 @@ def run(args):
     if not 1 <= getattr(args, "pair_batch_size", 1) < 2**31 // regional.LIMIT:
         raise ValueError("Invalid --pair-batch-size")
     out = args.out.resolve()
+    if args.fit_cache:
+        fit = args.fit_cache.resolve()
+        other = [out, args.cache, args.roster, args.archive, args.snp, getattr(args, "roh", None),
+                 getattr(args, "exclude", None), getattr(args, "counts", None)]
+        if any(fit.is_relative_to(p.resolve()) or p.resolve().is_relative_to(fit)
+               for p in other if p):
+            raise ValueError("Use a separate file for --fit-cache")
     if args.cache:
         cache = args.cache.resolve()
         if cache.is_relative_to(out) or out.is_relative_to(cache):
@@ -74,7 +83,7 @@ def run(args):
             dest = Path(tmp) if args.replay else out
             pairs = dest / "all_pairs.tsv" if args.all_pairs else None
             with gpu.counter(args.count_backend, args.gpu_memory_mib) as device:
-                adaptive.run(panel, dest, args.cache, pairs, counter=device)
+                adaptive.run(panel, dest, args.cache, pairs, counter=device, fit_cache=args.fit_cache)
             if args.replay:
                 if (out / "all_pairs.tsv").exists() != args.all_pairs:
                     raise ValueError("Replay requires the original --all-pairs setting")

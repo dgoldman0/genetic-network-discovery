@@ -5,12 +5,13 @@
 #include <math.h>
 
 int regional_peers(int n, int count, int limit, const int32_t *a, const int32_t *b,
-                   const int32_t *family, const int32_t *order, const float *match,
+                   const int32_t *family, const int32_t *lookup,
+                   const int32_t *order, const float *match,
                    int32_t *pairs, float *weights) {
     int *seen = calloc((size_t)n, sizeof *seen);
     if (!seen) return -1;
     for (int p=0; p<count; ++p) {
-        int stamp=p+1, row[2]={a[p], b[p]}, cursor[2]={0,0};
+        int stamp=p+1, row[2]={lookup[a[p]], lookup[b[p]]}, cursor[2]={0,0};
         seen[family[a[p]]] = seen[family[b[p]]] = stamp;
         for (int j=0; j<limit; ++j) {
             int pick[2], ok=1;
@@ -30,7 +31,7 @@ int regional_peers(int n, int count, int limit, const int32_t *a, const int32_t 
             if (!ok) break;
             int u=pick[0], v=pick[1];
             pairs[p*limit+j] = u<v ? u*n+v : v*n+u;
-            weights[p*limit+j] = sqrtf(match[a[p]*n+u]*match[b[p]*n+v]);
+            weights[p*limit+j] = sqrtf(match[row[0]*n+u]*match[row[1]*n+v]);
         }
     }
     free(seen);

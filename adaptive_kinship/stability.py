@@ -225,7 +225,7 @@ def public(args):
     possible = len(p.rows)*(len(p.rows)-1)//2
     with counter(args.count_backend, args.gpu_memory_mib) as device:
         sums = moments(p, args.cache, counter=device)
-        result = cross_fit(sums)
+        result = cross_fit(sums, cache=getattr(args, "fit_cache", None), panel_key=p.fingerprint())
         apply_quality(result, p.rows)
         scored = int(np.triu(result.reason == 0, 1).sum())
         if scored:

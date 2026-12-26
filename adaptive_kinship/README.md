@@ -42,9 +42,33 @@ To compare a run with saved tables, repeat the same command with `--replay`.
 The comparison leaves the output directory intact. It can populate the
 separate cache. Use a new moments file when any input changes. Background
 checkpoints include a fingerprint of the panel, fit and implementation.
-Keep one writer per cache. A background run can measure tens of thousands
-of comparisons even on a panel with few flagged pairs. Pair matrices grow
-quadratically with the number of people.
+Keep one writer per cache. Pair matrices grow quadratically with the
+number of people.
+
+## Reuse the global fit
+
+For repeated work on the same panel, add `--fit-cache cache/fit.npz`
+to each command, including `first-degree`. Use a separate file from
+`--moments` and keep it outside the output and checkpoint directories.
+The moments file saves genome-wide counting. The fit file saves the
+population trees' predictions, uncertainty estimates and diagnostics.
+Both files grow quadratically with the number of profiles.
+
+The program checks the ordered panel inputs, exact genome-wide statistics
+and implementation before using a saved fit. A mismatch requires a fresh
+file. You can review different pairs against the same background. The
+program still applies quality checks, ranks peers and measures the
+requested chromosome windows. Changing panel membership changes the
+model, even if the nominated people stay the same.
+
+For large panels the CPU processes matrix rows in parallel when GCC
+with OpenMP is available. Set `OMP_NUM_THREADS` for those loops and
+the thread limit for your numerical library separately. The NumPy
+fallback uses the same updates. Large tree splits use an iterative
+eigensolver with a direct fallback for ambiguous or unconverged results.
+The [benchmark](https://github.com/dgoldman0/genetic-network-discovery/blob/main/adaptive_kinship/PERFORMANCE.md)
+reports comparisons with the earlier direct solver and the limits of
+the numerical checks.
 
 ## GPU counting and regional memory
 

@@ -1,15 +1,20 @@
-# Genetic Network Discovery 0.8.2, Genetic Kinship 0.2.3 and Adaptive Kinship 0.3.0
+# Genetic Network Discovery 0.8.2, Genetic Kinship 0.2.3 and Adaptive Kinship 0.4.0
 
-Adaptive Kinship expands packed genotypes faster and supports optional
-NVIDIA CUDA and AMD ROCm counting. Regional screens process pairs in
-batches and keep window factors for the comparisons sent to segment
-review. The CPU remains the default.
+Adaptive Kinship fits the global population background in smaller working
+arrays and uses a checked iterative eigensolver for large tree splits.
+All four commands can reuse a global fit with `--fit-cache` on an unchanged
+panel. First-degree review ranks peers for the nominated people while
+retaining the full donor pool. Existing moments files remain compatible.
+Use a fresh fit cache and background checkpoints with this implementation.
 
-Adaptive Kinship compares full siblings with a parent and child for
-pairs that already have first-degree evidence. The experimental report
-shows how the comparison changes with marker choice, error assumptions
-and externally supplied runs of homozygosity. Screening thresholds,
-segment calls and network records stay unchanged.
+The CPU remains the default for counting. NVIDIA CUDA and AMD ROCm
+are optional. Regional screens process pairs in batches and retain
+window corrections for segment review. The experimental first-degree
+report compares full siblings with a parent and child under different
+marker selections, error assumptions and externally supplied runs of
+homozygosity. The screening thresholds and family masking rules are
+unchanged. The global fit can differ in floating-point arithmetic from
+earlier direct solves. Replay requires the original implementation.
 
 ## Install the toolkit
 
@@ -27,7 +32,7 @@ python3 -m venv .venv
 . .venv/bin/activate
 python3 -m pip install packages/genetic_network_discovery-0.8.2-py3-none-any.whl \
     packages/genetic_kinship-0.2.3-py3-none-any.whl \
-    packages/adaptive_kinship-0.3.0-py3-none-any.whl
+    packages/adaptive_kinship-0.4.0-py3-none-any.whl
 python3 -m pip check
 genetic-network --version
 genetic-network-pedigrees --version

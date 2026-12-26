@@ -66,11 +66,14 @@ python3 -B adaptive_kinship/tests/synthetic_panel.py --family work/demo
 
 bundle=work/demo
 adaptive-kinship screen --roster "$bundle/panel.tsv" --archive "$bundle/panel.npz" \
-    --snp "$bundle/markers.snp" --out work/screen --moments work/moments.npz
+    --snp "$bundle/markers.snp" --out work/screen --moments work/moments.npz \
+    --fit-cache work/fit.npz
 adaptive-kinship stability --roster "$bundle/panel.tsv" --archive "$bundle/panel.npz" \
-    --snp "$bundle/markers.snp" --out work/stability --moments work/moments.npz
+    --snp "$bundle/markers.snp" --out work/stability --moments work/moments.npz \
+    --fit-cache work/fit.npz
 adaptive-kinship background --roster "$bundle/panel.tsv" --archive "$bundle/panel.npz" \
-    --snp "$bundle/markers.snp" --out work/background --cache work/checkpoints
+    --snp "$bundle/markers.snp" --out work/background --cache work/checkpoints \
+    --fit-cache work/fit.npz
 ```
 
 | Report | What to check |
@@ -89,7 +92,7 @@ and `S11`). Keep the full panel for background estimation.
 ```sh
 adaptive-kinship first-degree --roster "$bundle/panel.tsv" --archive "$bundle/panel.npz" \
     --snp "$bundle/markers.snp" --pair S08 S10 --pair S10 S11 \
-    --moments work/moments.npz --out work/review
+    --moments work/moments.npz --fit-cache work/fit.npz --out work/review
 ```
 
 For conditional results in `work/review/summary.tsv`, a positive `delta`
@@ -131,7 +134,9 @@ backend to cap the counting buffers in mebibytes. Smaller blocks can
 require more transfers. The driver and compiler use additional memory.
 
 **System RAM.** Pair matrices grow quadratically with the number of
-profiles. In Adaptive Kinship, `--pair-batch-size` sets how many pairs
+profiles. A first-degree review still fits the full panel, even for a
+single nomination. It then ranks peers for the nominated people using
+the whole panel. In Adaptive Kinship, `--pair-batch-size` sets how many pairs
 receive regional corrections together in `stability`, `background` and
 `first-degree`. Smaller batches reduce temporary storage.
 If all scorable pairs fit in a batch,
@@ -140,11 +145,17 @@ scoring. Otherwise they save RAM by recalculating corrections for the
 pairs selected for segment review. Use `--workers` on these two commands
 to set the number of CPU processes for segment checks.
 
-**Caches and replay.** For identical inputs, `screen`, `stability` and
-`first-degree` can share a `--moments` file across backends. A cache hit
-skips genome-wide counting. Regional windows still need their own counts.
-Use a new file when inputs change. `background` stores statistics and
-resumable checkpoints under `--cache`. Keep a single writer per cache.
+**Caches and replay.** The commands above save two stages of work.
+`--moments` lets `screen`, `stability` and `first-degree` share genome-wide
+counts across backends. `background` stores its counts and resumable
+checkpoints under `--cache`.
+
+All four commands can share a separate `--fit-cache` file. The first
+run saves the global background. Later runs check the panel, statistics
+and implementation before reusing it. You can change the nominated pairs
+and keep both files. Regional window counts and segment checks still run.
+Use fresh caches when the panel changes, and keep a single writer per file.
+Selecting a smaller reference panel changes the estimated background.
 
 Keep `implementation.tsv` with the results. Adaptive Kinship's `--replay`
 compares tables without overwriting them and requires the original code.

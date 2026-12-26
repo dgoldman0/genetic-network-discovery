@@ -1,4 +1,9 @@
-# Adaptive Kinship counting and regional memory
+# Adaptive Kinship performance
+
+The [global fit and review comparison](#global-background-and-named-reviews)
+covers population fitting, reuse and first-degree review on the complete
+public reference panel. The earlier GPU tests below measured a different
+part of that workload.
 
 Adaptive Kinship 0.3.0 loaded 13,706 public profiles and computed their
 genome-wide statistics in **191 seconds** on a Radeon 8060S. The previous
@@ -84,6 +89,165 @@ worker pool. Python 3.13 warned about forking a multithreaded process in
 the hardware test suites on both systems. The workers completed in all
 these tests and timings.
 
+## Global background and named reviews
+
+The full-panel comparison below uses the same 41 public panels and
+13,706 profiles as the counting test. Adaptive Kinship 0.4.0 learned
+each chromosome rotation from the entire panel. Naming a pair restricts
+the later regional review. It leaves the allele frequencies, family
+masking rules, minimum support and tree validation criteria unchanged.
+
+### Compare the population fit with 0.3.0
+
+The controlled comparison used 4,096 evenly spaced rows and columns
+of the full panel's saved statistics. Both versions received the same
+matrices, including the original frequency weights. This isolates the
+fit and does not reproduce the statistics of an independently assembled
+smaller panel. The 0.3.0 baseline was toolkit revision
+`ee5afe409012f1d03ef5590c0b769a74fcf91767`.
+
+The direct comparison and the full review used the same Ryzen system as
+the counting test, with 16 CPU threads, NumPy 2.5.5 and SciPy 1.18.1.
+Both timed fits ran under Python's `cProfile`. The original version
+spent most of its time gathering columns to project everyone onto each
+candidate split. Row-wise loops now visit the same peers in the same
+order. The cost of the original strided reads depends on matrix width,
+so the speed ratio at this size does not predict the full-panel ratio.
+
+The fit reuses residual buffers and releases a node's matrices before
+processing its children. GCC compiles the large row loops with OpenMP
+and floating-point contraction disabled. `OMP_NUM_THREADS` sets their
+thread count, capped at 16 and defaulting to one. NumPy still performs
+the row reductions. The separate BLAS thread settings control matrix
+products and the eigensolvers.
+
+For supported groups larger than 1,024 profiles, Lanczos iteration
+estimates the two largest algebraic eigenvalues from the lower triangle.
+Only the leading vector determines the split. The second eigenvalue
+helps detect a poorly separated leading direction. A fixed starting
+vector makes the iteration repeatable. A close tie, excessive residual
+or convergence failure sends the matrix to the original direct solver.
+The iterative and direct solvers can differ in floating-point arithmetic.
+The checks below cover the tested inputs. Borderline splits and screening
+thresholds on new panels can be sensitive to numerical differences.
+
+The 4,096-profile fit took **29.11 s** with 0.4.0 and **211.12 s** with
+0.3.0, a **7.25×** speedup in this comparison. All [screening decisions,
+hold codes and flat-model triggers](benchmark.tsv) matched before the
+roster quality flags were applied. The memberships at export precision,
+tree decisions and validation reports matched as well. The maximum
+absolute prediction difference was below `2.23 × 10⁻¹⁵`. The largest
+score difference was below `4.27 × 10⁻¹³`. All pair scores, mismatch
+ratios and adjustments agreed when rounded to six decimal places.
+
+The laptop check used the fixed 1,024-profile subset, the 0.3.0 CPU
+moments file, CUDA window counts, four workers and the larger regional
+batch. All six stability tables matched the archived 0.3.0 CPU files
+byte for byte. This size exercises the direct eigensolver.
+
+### Full-panel first-degree review
+
+The workload comprised 476 unique nominations among 641 people from
+the public historical pedigree audit (Study 66, phase 2a). The command
+used only the two genetic IDs per nomination. The regional assignments
+and relationship labels stayed with the study. Both runs used the same
+roster, packed archive, map and saved genome-wide statistics. The
+18 matrix digests matched the 0.3.0 baseline. The runs used ROCm for window
+counts with a 512 MiB workspace, the default regional batch size and no
+external runs of homozygosity. Each run retained the full global panel.
+
+| Stage | Fit created | Saved fit replayed |
+|---|---:|---:|
+| Global fit or reuse, including pair scores | 325.74 s | 13.18 s |
+| Regional correction | 44.29 s | 43.92 s |
+| Whole command | 532.96 s | 221.55 s |
+| Peak resident memory | 57.16 GiB | 46.56 GiB |
+
+Preparing the moments file separately with 0.3.0 took 195.37 s including
+panel loading, counting and writing the file. Adding that duration to
+a review includes a second load of the panel. The global step above
+includes checking the statistics and writing or reading the fit,
+then calculating pair scores. The fit cache occupied 11.57 GiB
+in addition to 12.60 GiB for moments. Peak memory is the host process
+maximum from `/usr/bin/time -v`.
+
+Of 476 nominations, 462 passed the quality checks in both marker sets
+and 14 received an unstable-prediction hold. Ranking the 634 eligible
+endpoints against the whole panel reduced regional time from 60.40 s to
+44.29 s in separate runs. The [six table checksums](benchmark.tsv) matched
+the run with all rows ranked. The cached replay reproduced all six
+tables byte for byte.
+
+The 0.3.0 full-panel benchmark ended before model fitting. This test
+does not establish a full-panel speed ratio against 0.3.0 or the accuracy
+of any nominated relationship.
+
+### Reproduce the fit comparison
+
+Save one full statistics file with the command below, then run the
+comparison in both checkouts with the same NumPy, SciPy, BLAS and thread
+settings. Set `MOMENTS` to a path accessible from both checkouts. Set
+`BUNDLE` to the public partition described above.
+
+```bash
+export OPENBLAS_NUM_THREADS=16 OMP_NUM_THREADS=16 MKL_NUM_THREADS=16
+python3 -B - "$BUNDLE" "$MOMENTS" <<'PY'
+from pathlib import Path
+import sys
+from adaptive_kinship import gpu, panels
+
+root, cache = map(Path, sys.argv[1:])
+p = panels.load_panel(root/"panel.tsv", root/"panel.npz", root/"markers.snp")
+with gpu.counter("rocm", 512) as device:
+    panels.moments(p, cache, counter=device)
+PY
+```
+
+```bash
+python3 -B - "$MOMENTS" <<'PY'
+import cProfile, hashlib, sys, time
+import numpy as np
+from adaptive_kinship import adaptive
+
+with np.load(sys.argv[1], allow_pickle=False) as z:
+    ix = np.linspace(0, 13705, 4096, dtype=int)
+    s = np.ascontiguousarray(z["moments"][..., ix[:, None], ix])
+profile = cProfile.Profile()
+profile.enable()
+t = time.perf_counter()
+r = adaptive.cross_fit(s)
+print("fit seconds", time.perf_counter()-t)
+profile.disable()
+for name, values in (("reason", r.reason), ("screen", adaptive.screen_mask(r)),
+                     ("flat_trigger", r.flat_trigger)):
+    print(name, hashlib.sha256(np.ascontiguousarray(values)).hexdigest())
+PY
+```
+
+### Reproduce the named review
+
+Keep the thread settings, bundle and moments file from the comparison
+above. In the 0.4.0 checkout, set `FIT` to a fresh cache path and `OUT`
+to a fresh directory. Set `NOMINATIONS` to a UTF-8 tab-separated file
+with two genetic IDs per line, no header and no duplicate unordered pairs.
+The nomination digest in [benchmark.tsv](benchmark.tsv) uses the
+lexically sorted IDs within each pair, rows sorted by both IDs, and
+a final newline. The input list stays with the study. Other nominations
+exercise the same code with different review costs.
+
+```bash
+pairs=()
+while IFS=$'\t' read -r a b; do pairs+=(--pair "$a" "$b"); done < "$NOMINATIONS"
+review_global_panel() {
+    /usr/bin/time -v nice -n 10 python3 -B -m adaptive_kinship first-degree \
+        --roster "$BUNDLE/panel.tsv" --archive "$BUNDLE/panel.npz" --snp "$BUNDLE/markers.snp" \
+        --moments "$MOMENTS" --fit-cache "$FIT" --out "$OUT" \
+        --count-backend rocm --gpu-memory-mib 512 "${pairs[@]}" "$@"
+}
+review_global_panel
+review_global_panel --replay
+```
+
 ## Scaling and reproduction
 
 For `N` people and `M` retained markers, decoding takes linear time in the
@@ -94,6 +258,22 @@ The host holds the decoded panel, `72 N²` bytes of genome-wide statistics
 regional fit also stores up to 16 peer entries and 24 score terms per
 scorable pair. The GPU budget and regional batch size bound separate
 parts of the calculation. Neither limits total host memory.
+
+For a tree node with `K` supported people, each iteration of the leading
+eigenvector calculation uses a dense `O(K²)` matrix-vector product. The
+direct solver can still take `O(K³)` time. The fit also makes repeated
+quadratic passes over pair values and projects profiles through the
+tree. The number of masking passes and the tree depth have fixed limits.
+Peak storage for the global fit remains `O(N²)`. The optional fit cache
+stores `66 N²` bytes of prediction, variance, hold and comparison arrays
+plus diagnostics. It avoids tree learning on a repeat run. Loading,
+checking the counts and scoring the matrices still take time.
+
+For a named review with `Q` distinct eligible endpoints, ranking now
+uses `Q × N` similarity entries per fold and takes `O(Q N log N)` sorting
+work. Each endpoint still considers all `N` profiles. Regional counting
+uses the union of endpoints and selected donors. The full stability and
+background screens continue to rank every eligible profile.
 
 Verify the public input digests at the link above. Set `BUNDLE` to the full
 partition and run the following once per checkout. The two versions use

@@ -185,7 +185,7 @@ def export(folder, args):
     grid = model.grid(p)
     with gpu.counter(args.count_backend, args.gpu_memory_mib) as device:
         sums = panels.moments(p, args.cache, counter=device)
-        result = adaptive.cross_fit(sums)
+        result = adaptive.cross_fit(sums, cache=getattr(args, "fit_cache", None), panel_key=p.fingerprint())
         adaptive.apply_quality(result, p.rows)
         valid = [pair for pair in pairs if result.reason[pair] == 0]
         if valid:

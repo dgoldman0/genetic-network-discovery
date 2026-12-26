@@ -6,7 +6,8 @@ import tempfile
 
 import numpy as np
 
-from .hierarchy import MIN_SUPPORT, learn
+from .hierarchy import MIN_SUPPORT, learn, row_blocks
+from .fit_cache import Fitted, cached_fit
 from .consensus import consensus
 from .panels import Panel, moments, write
 from .segment import compile_hmm, run_pair_hmm
@@ -55,11 +56,31 @@ def agreement(trees):
     return output
 
 
-def cross_fit(sums):
+def cross_fit(sums, *, cache=None, panel_key=""):
     """Use only genotype summary matrices. Nothing in the roster enters this fit."""
     n = sums.shape[-1]
     if sums.shape != (3, 2, 3, n, n) or n < 12:
         raise ValueError("Need three folds, two marker sets and at least twelve people")
+    model = cached_fit(cache, panel_key, sums, _estimate) if cache else _estimate(sums)
+    # Score one row block at a time. Preserve the three-fold sum and the
+    # precision of every field, including the original float64 overlaps.
+    shape = (2, n, n)
+    overlap, adjustment, ratio, z = (np.empty(shape) for _ in range(4))
+    for sl in row_blocks(n):
+        block = sums[..., sl, :]
+        ov, mis, exp = block.sum(axis=0, dtype=float).transpose(1, 0, 2, 3)
+        expected = np.sum(block[:, :, 2]*model.predictions[:, :, sl], axis=0)
+        overlap[:, sl] = ov
+        adjustment[:, sl] = expected / np.maximum(exp, 1e-10)
+        ratio[:, sl] = mis / np.maximum(expected, 1e-10)
+        z[:, sl] = (1-ratio[:, sl]) / np.sqrt(.70 / np.maximum(expected, 1) + model.variance[:, sl])
+    return Result(overlap, adjustment, ratio, z, model.reason, model.predictions, model.members,
+                  model.nodes, model.iterations, model.quality, model.agreement, model.branches,
+                  model.consensus, model.flat_trigger, model.variance)
+
+
+def _estimate(sums):
+    n = sums.shape[-1]
     predictions = np.empty((3, 2, n, n))
     variance = np.zeros((2, n, n))
     flat_variance = np.zeros_like(variance)
@@ -81,11 +102,12 @@ def cross_fit(sums):
         for mode, (base, flat, dispersion, peers, flat_dispersion) in enumerate(models):
             weak |= peers < MIN_SUPPORT-1e-8
             predictions[held, mode] = base
-            variance[mode] += dispersion/3
+            for sl in row_blocks(n):
+                variance[mode, sl] += dispersion[sl]/3
+                flat_expected[mode, sl] += flat[sl]*sums[held, mode, 2, sl]
+                flat_variance[mode, sl] += flat_dispersion[sl]/3
             # Held-out losses include relatives. No label or loss feeds back into the model.
             ov, mis, exp = sums[held, mode]
-            flat_expected[mode] += flat*exp
-            flat_variance[mode] += flat_dispersion/3
             selected = np.triu(ov >= (1000 if mode == 0 else 200), 1)
             def rmse(pred):
                 err = mis[selected]/exp[selected] - pred[selected]
@@ -94,24 +116,27 @@ def cross_fit(sums):
                                 markers=("all", "tv")[mode], pairs=int(selected.sum()),
                                 flat_rmse=rmse(flat), adaptive_rmse=rmse(base),
                                 leaves=len(tree.paths), stable=int(not changing.any())))
-    ov, mis, exp = sums.sum(axis=0, dtype=float).transpose(1, 0, 2, 3)
-    expected = np.sum(sums[:, :, 2]*predictions, axis=0)
-    adjustment = expected / np.maximum(exp, 1e-10)
-    ratio = mis / np.maximum(expected, 1e-10)
-    z = (1-ratio) / np.sqrt(.70 / np.maximum(expected, 1) + variance)
-    flat_ratio = mis / np.maximum(flat_expected, 1e-10)
-    flat_z = (1-flat_ratio) / np.sqrt(.70 / np.maximum(flat_expected, 1) + flat_variance)
-    # Codes 1 through 4 are unresolved, never a negative relationship call.
+        # A loop's last tuple otherwise stays live through the next fit.
+        del models, base, flat, dispersion, flat_dispersion, selected
     reason = np.zeros((n, n), np.uint8)
-    reason[(np.ptp(predictions[:, 0], axis=0) > .06) |
-           (np.ptp(predictions[:, 1], axis=0) > .10)] = 4
-    reason[unstable[:, None] | unstable[None, :]] = 3
-    reason[weak[:, None] | weak[None, :]] = 2
-    reason[(ov[0] < MIN_OVERLAP) | (ov[1] < MIN_TV)] = 1
+    flat_trigger = np.empty((n, n), bool)
+    for sl in row_blocks(n):
+        ov, mis = sums[:, :, :2, sl].sum(axis=0, dtype=float).transpose(1, 0, 2, 3)
+        flat_ratio = mis / np.maximum(flat_expected[:, sl], 1e-10)
+        flat_z = (1-flat_ratio) / np.sqrt(.70 / np.maximum(flat_expected[:, sl], 1) + flat_variance[:, sl])
+        flat_trigger[sl] = passes(flat_z, flat_ratio)
+        # Codes 1 through 4 are unresolved, never a negative relationship call.
+        code = reason[sl]
+        code[(np.ptp(predictions[:, 0, sl], axis=0) > .06) |
+             (np.ptp(predictions[:, 1, sl], axis=0) > .10)] = 4
+        code[unstable[sl, None] | unstable[None, :]] = 3
+        code[weak[sl, None] | weak[None, :]] = 2
+        code[(ov[0] < MIN_OVERLAP) | (ov[1] < MIN_TV)] = 1
     np.fill_diagonal(reason, 1)
+    del flat_expected, flat_variance
     branches, weights = consensus(trees)
-    return Result(ov, adjustment, ratio, z, reason, predictions, members, nodes, history, quality,
-                  agreement(trees), branches, weights, passes(flat_z, flat_ratio), variance)
+    return Fitted(predictions, variance, reason, flat_trigger, members, nodes, history, quality,
+                  agreement(trees), branches, weights)
 
 
 REASONS = ("scored", "low_overlap", "few_peers", "iteration_limit", "unstable_prediction", "damage")
@@ -237,11 +262,12 @@ def output_headers(metrics):
                        "k1_alt k1_ref scale_bg tract_llr mean_post1").split()}
 
 
-def run(panel: Panel, out, cache=None, pairs=None, *, counter=None):
+def run(panel: Panel, out, cache=None, pairs=None, *, counter=None, fit_cache=None):
     out.mkdir(exist_ok=True, parents=True)
     stats = moments(panel, cache, counter=counter)
     print("People, markers, transversions", len(panel.rows), len(panel.hs), panel.tv.sum(), flush=True)
-    result = cross_fit(stats)
+    result = cross_fit(stats, cache=fit_cache, panel_key=panel.fingerprint())
+    del stats
     apply_quality(result, panel.rows)
     print("Fitted leaves", [r["leaves"] for r in result.quality[::2]], flush=True)
     calls, profiles, tracts = segments(panel, result, out)

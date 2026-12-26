@@ -24,7 +24,7 @@ def compiler(directory):
     func = ctypes.CDLL(str(lib)).regional_peers
     intp = np.ctypeslib.ndpointer(dtype=np.int32, flags="C_CONTIGUOUS")
     floatp = np.ctypeslib.ndpointer(dtype=np.float32, flags="C_CONTIGUOUS")
-    func.argtypes = [ctypes.c_int]*3 + [intp]*4 + [floatp, intp, floatp]
+    func.argtypes = [ctypes.c_int]*3 + [intp]*5 + [floatp, intp, floatp]
     func.restype = ctypes.c_int
     return func
 
@@ -41,7 +41,7 @@ def intervals(panel):
     return windows, np.repeat(np.arange(len(start), dtype=np.int32), stops-start)
 
 
-def similarity(result, sums, held):
+def similarity(result, sums, held, recipients=slice(None)):
     data = [r for r in result.members if r["held"] == held]
     paths = sorted({r["path"] for r in data})
     n = sums.shape[-1]
@@ -51,39 +51,47 @@ def similarity(result, sums, held):
         u[r["idx"], paths.index(r["path"])] = r["weight"]
         components[r["idx"]] = r["component"]
     u /= u.sum(axis=1, keepdims=True)
-    common = np.clip(1.-.5*cdist(u, u, "cityblock"), 0., 1.)
+    common = np.clip(1.-.5*cdist(u[recipients], u, "cityblock"), 0., 1.)
     # Training and validation calls only, including when assigning coverage weights.
-    calls = np.diag(sums[(held+1)%3, 0, 0] + sums[(held+2)%3, 0, 0]).astype(float)
-    depth = np.minimum.outer(calls, calls)/np.maximum(np.maximum.outer(calls, calls), 1.)
+    calls = (np.diag(sums[(held+1)%3, 0, 0]) + np.diag(sums[(held+2)%3, 0, 0])).astype(float)
+    depth = np.minimum.outer(calls[recipients], calls)
+    depth /= np.maximum(np.maximum.outer(calls[recipients], calls), 1.)
     match = common**2 * np.sqrt(depth)
     match[common < .5] = 0.
     return components, match
 
 
-def _prepare(i, j, family, match):
+def _prepare(i, j, family, match, recipients=slice(None)):
     n = len(family)
-    if (not 1 <= n < 46340 or match.shape != (n, n) or family.shape != (n,)
+    if not 1 <= n < 46340:
+        raise ValueError("Invalid panel size")
+    rows = np.arange(n)[recipients]
+    if (rows.ndim != 1 or len(rows) > n or match.shape != (len(rows), n) or family.shape != (n,)
             or i.shape != j.shape or i.ndim != 1
             or any(x.dtype.kind not in "iu" for x in (family, i, j))
             or np.any(family < 0) or np.any(family >= n) or np.any(i >= j)
             or np.any(i < 0) or np.any(j >= n) or not np.isfinite(match).all()):
         raise ValueError("Invalid pair or component indices")
+    lookup = np.full(n, -1, np.int32)
+    lookup[rows] = np.arange(len(rows))
+    if np.any(lookup < 0) and (np.any(lookup[i] < 0) or np.any(lookup[j] < 0)):
+        raise ValueError("Missing recipient rankings")
     order = np.argsort(-match, axis=1, kind="stable").astype(np.int32)
-    return order, np.ascontiguousarray(match, np.float32)
+    return lookup, np.ascontiguousarray(order), np.ascontiguousarray(match, np.float32)
 
 
 def select(func, i, j, family, match):
     return _select(func, i, j, family, *_prepare(i, j, family, match))
 
 
-def _select(func, i, j, family, order, match):
+def _select(func, i, j, family, lookup, order, match):
     n = len(family)
     if len(i)*LIMIT >= 2**31:
         raise ValueError("Too many recipient pairs in one batch")
     donors = np.zeros((len(i), LIMIT), np.int32)
     weights = np.zeros_like(donors, dtype=np.float32)
-    rc = func(n, len(i), LIMIT, *(np.ascontiguousarray(x, np.int32) for x in (i, j, family, order)),
-              match, donors, weights)
+    rc = func(n, len(i), LIMIT, *(np.ascontiguousarray(x, np.int32) for x in (i, j, family)),
+              lookup, order, match, donors, weights)
     if rc:
         raise MemoryError("Peer selection")
     return donors, weights
@@ -127,15 +135,15 @@ def correction(peers, count, mismatch, expected):
     return _correct(peers, *_residuals(count, mismatch, expected))
 
 
-def _peer_batches(func, i, j, family, match, batch_size, targeted):
+def _peer_batches(func, i, j, family, match, batch_size, targeted, recipients):
     """Sort once per fold. Preserve the native donor order within each row."""
     n = len(family)
-    order, match = _prepare(i, j, family, match)
+    lookup, order, match = _prepare(i, j, family, match, recipients)
     batches = []
     included = np.zeros(n, bool)
     for start in range(0, len(i), batch_size):
         sl = slice(start, start+batch_size)
-        donors, weights = _select(func, i[sl], j[sl], family, order, match)
+        donors, weights = _select(func, i[sl], j[sl], family, lookup, order, match)
         used = weights > 0
         codes = donors[used]
         indptr = np.r_[0, np.cumsum(used.sum(axis=1))].astype(np.int32)
@@ -193,8 +201,12 @@ def _window_changes(matrices, pred, batches, size, donor_rows):
 
 def _fold(panel, sums, result, func, windows, held, i, j, batch_size, counter,
           targeted, factor, delta, report):
-    family, match = similarity(result, sums, held)
-    rows, ti, tj, batches, donor_rows = _peer_batches(func, i, j, family, match, batch_size, targeted)
+    # Only named endpoints need rankings. Every profile remains a possible
+    # donor, with ties broken in full roster order.
+    recipients = np.union1d(i, j) if targeted else slice(None)
+    family, match = similarity(result, sums, held, recipients)
+    rows, ti, tj, batches, donor_rows = _peer_batches(
+        func, i, j, family, match, batch_size, targeted, recipients)
     del match
     wi = [k for k, w in enumerate(windows) if (w[0]-1)%3 == held]
     for mode in range(2):
@@ -258,8 +270,12 @@ def regional_fit(panel, sums, result, func, *, pairs=None, batch_size=PAIR_BATCH
     for held in range(3):
         _fold(panel, sums, result, func, windows, held, i, j, batch_size, counter,
               pairs is not None, factor, delta, report)
-    observed = sums[:, :, 1].sum(axis=0, dtype=float)[:, i, j]
-    base = (sums[:, :, 2]*result.predictions).sum(axis=0)[:, i, j]
+    observed, base = np.empty((2, 2, len(i)))
+    for start in range(0, len(i), batch_size):
+        sl = slice(start, start+batch_size)
+        a, b = i[sl], j[sl]
+        observed[:, sl] = sums[:, :, 1][..., a, b].sum(axis=0, dtype=float)
+        base[:, sl] = (sums[:, :, 2][..., a, b]*result.predictions[..., a, b]).sum(axis=0)
     expected = base+delta
     ratio = observed/expected
     z = (1-ratio)/np.sqrt(.70/np.maximum(expected, 1)+result.variance[:, i, j])
