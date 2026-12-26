@@ -188,9 +188,10 @@ responsible for verifying the observations and their independence.
 
 Use these options only with `genetic_network.pedigrees --chains`.
 Without them the earlier exports and ranking remain unchanged.
-`--validation FILE` adds annotations. With that file the optional
-`--min-validation V0` through `V4` restricts traversal. Even V0 excludes `unassessed`, `review` and
-`rejected`. Omit the threshold to see those comparisons in context.
+`--validation FILE` annotates paths and breaks ties between routes for
+the same pair. With that file, `--min-validation V0` through `V4` restricts
+traversal. Even V0 excludes `unassessed`, `review` and `rejected`. Omit
+the threshold to see those comparisons in context.
 
 1. Apply reservations and holds as today. A hold also forbids both people
    appearing anywhere together on a route. An explicit `--hide A B`
@@ -221,9 +222,13 @@ neither search should nominate A–D unless the analyst hides that lead.
 
 The `validation` column in `paths.tsv` lists the assessments in path order.
 The minimum is `weakest_validation`, or `NA` when any step lacks a tier.
-In `candidates.tsv` the minimum comes from the selected path, even when
-a tied route has a higher minimum. The existing `weakest` column gives
-the evidence grade. Neither value assigns a tier to the endpoint pair.
+When the evidence and calendar scores tie, the search prefers the path
+with the higher minimum, even without a threshold. A V0 path takes
+precedence over `NA`. Equal minima leave the choice to lexical path order.
+The first route for each pair in `paths.tsv` supplies `best_path` and
+`weakest_validation` in `candidates.tsv`. The candidate ranks still use
+only the evidence and calendar scores. The existing `weakest` column
+gives the evidence grade. Neither value assigns a tier to the endpoint pair.
 A prior test appears in `prior_results` only if the provider included it.
 An empty array leaves the earlier testing history unknown.
 

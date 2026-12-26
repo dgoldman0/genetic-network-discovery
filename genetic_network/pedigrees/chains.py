@@ -10,11 +10,13 @@ from ..reconsider import pair
 from ..workflow import coords, SPAN
 from .families import families
 from .search import Layer
+from .validation import TIERS
 
 PATH = ("a b path intermediaries arms strengths lengths_cm weakest continuous_cm "
         "references joint_mass log_dates forward_mass reverse_mass").split() + SPAN
 FIELDS = ("rank evidence_rank a b intermediaries shortest_paths disjoint weakest "
           "continuous_cm joint_mass log_dates endpoint_mass best_path").split()
+_PATH_TIERS = (*reversed(TIERS), NA)
 
 
 def shortest(layer, maximum=2, endpoints=None):
@@ -136,6 +138,12 @@ def priority(r):
     return (*evidence_key(r), (1,0) if p == NA else (0,-p) if p else (2,0))
 
 
+def _path_key(item):
+    """Use validation to break ties only between routes for the same pair."""
+    path, row = item
+    return priority(row), _PATH_TIERS.index(row.get("weakest_validation", NA)), path
+
+
 def order(rows, field, key):
     rows.sort(key=lambda r: (key(r),r["a"],r["b"]))
     last = None
@@ -164,7 +172,7 @@ def search(layer, times, maximum=2, steps=3, endpoints=None, *, cache=None):
         arms[path[0],path[-1]].append((path,row))
     rows, routes = [], []
     for (a,b), choices in sorted(arms.items()):
-        choices.sort(key=lambda item:(priority(item[1]),item[0]))
+        choices.sort(key=_path_key)
         best = choices[0][1]
         routes.extend(r for _,r in choices)
         rows.append(dict(a=a,b=b, intermediaries=best["intermediaries"],

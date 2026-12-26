@@ -112,10 +112,15 @@ individual checks. Compare the component and candidate counts in
 Even V0 excludes pairs awaiting review, so a change in connectivity
 can reflect which studies have been audited.
 
-In `paths.tsv`, `validation` lists the steps in order. The
-`weakest_validation` column in `candidates.tsv` belongs to the selected
-path. It is `NA` if any step lacks a tier. The evidence grade
-`weakest` keeps its original meaning. An earlier unsuccessful test can
+In `paths.tsv`, `validation` lists the steps in order. If routes for one
+pair tie on length, evidence grade, continuous overlap and calendar
+compatibility, `--validation` favors the higher minimum tier. Any tier
+outranks `NA`, which means at least one step lacks a tier. Lexical order
+of the person IDs resolves any remaining tie.
+
+The `weakest_validation` column in `candidates.tsv` gives the minimum for
+the selected path. This tie-break leaves both candidate ranks and the
+evidence grade `weakest` unchanged. An earlier unsuccessful test can
 appear under `prior_results` when a candidate has no registered arm or
 measured link. Hiding that pair suppresses the earlier result too.
 

@@ -25,7 +25,7 @@ def main():
     cli.add_argument("--max-intermediaries", help="chain depth, positive integer or all (default 2)")
     cli.add_argument("--steps", type=int, help="maximum generations per untyped arm (default 3)")
     cli.add_argument("--endpoints", nargs=2, help="restrict chains to a missing or hidden pair")
-    cli.add_argument("--validation", type=Path, help="annotate chains with release-bound pair reviews")
+    cli.add_argument("--validation", type=Path, help="annotate chains and break route ties using pair reviews")
     cli.add_argument("--min-validation", choices=TIERS, help="require this tier on every step before search")
     cli.add_argument("--measurements", type=Path, help="release-bound whole-pair measurements TSV")
     cli.add_argument("--covariates", type=Path, help="optional family, stratum and marker counts TSV")

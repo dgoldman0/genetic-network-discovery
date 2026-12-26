@@ -15,7 +15,7 @@ from genetic_network.pedigrees.search import Layer
 from genetic_network.pedigrees.validation import POLICY, fingerprint
 from genetic_network.reconsider import pair
 from genetic_network.workflow import run
-from tests.test_chronology import panel
+from tests.test_chronology import observation, panel
 from tests.test_engine import example, response
 
 
@@ -105,9 +105,47 @@ class ValidationTests(unittest.TestCase):
         hidden = report(self.p, records=records, validation=self.val, endpoints="AD", hide=["BD"])
         self.assertFalse(hidden["paths"][0])
 
+    def test_validation_breaks_ties_only_within_a_pair(self):
+        p = panel("AB BD AC CD EF FG")
+        original = report(p)["candidates"][0]
+
+        def ranks(rows):
+            return [(r["a"], r["b"], r["rank"], r["evidence_rank"]) for r in rows]
+
+        self.assertEqual(original[0]["best_path"], '["A","B","D"]')
+        for bd, ac, cutoff, winner, tier in [
+            (1, 3, None, "C", "V3"),
+            (1, 3, "V1", "C", "V3"),
+            (None, 0, None, "C", "V0"),
+            (1, 1, None, "B", "V1"),
+            (None, None, None, "B", "NA"),
+        ]:
+            with self.subTest(bd=bd, ac=ac, cutoff=cutoff):
+                self.save(companion(p, dict(AB=4, BD=bd, AC=ac, CD=ac, EF=2, FG=2)))
+                result = report(p, validation=self.val, min_validation=cutoff)
+                candidates = result["candidates"][0]
+                self.assertEqual(ranks(candidates), ranks(original))
+                best = candidates[0]
+                self.assertEqual(decode(best["best_path"]), ["A", winner, "D"])
+                self.assertEqual(best["weakest_validation"], tier)
+                self.assertEqual(best["shortest_paths"], 2)
+                self.assertEqual(result["paths"][0][0]["path"], best["best_path"])
+
+    def test_evidence_overlap_and_dates_take_precedence_over_validation(self):
+        p = panel("AB BD AC CD")
+        for graph, records in [
+            (p, [arm(p, "AB", "recorded"), arm(p, "BD", "recorded")]),
+            (panel("AB BD AC CD", sources=["x", "x", "x", "y"]), []),
+            (p, [observation(p, "C", 500)]),
+        ]:
+            self.save(companion(graph, dict(AB=1, BD=1, AC=3, CD=3), records))
+            result = report(graph, records=records, endpoints="AD", validation=self.val)
+            best, = result["candidates"][0]
+            self.assertEqual((best["best_path"], best["weakest_validation"]), ('["A","B","D"]', "V1"))
+
     def test_annotations_and_prior_results(self):
         p = panel("AB BD AC CD",sources=["x","y","x","y"])
-        data = companion(p,dict(AB=0, AC=4, CD=4))
+        data = companion(p,dict(AB=4, BD=4, AC=0))
         prior = dict(kind="prior",a="A",b="D",source=["study","prior"],test="other",outcome="no_hit")
         self.save(data+[prior])
         old = report(p, endpoints="AD")
@@ -117,9 +155,9 @@ class ValidationTests(unittest.TestCase):
             for a,b in zip(old[name][0],new[name][0]):
                 self.assertLessEqual(a.items(), b.items())
         r, = new["candidates"][0]
-        self.assertEqual((r["shortest_paths"],r["weakest_validation"],r["continuous_cm"]),(2,"NA","0"))
+        self.assertEqual((r["shortest_paths"],r["weakest_validation"],r["continuous_cm"]),(2,"V4","0"))
         self.assertEqual(decode(r["prior_results"]),[prior])
-        self.assertEqual(decode(new["paths"][0][0]["validation"]),["V0","unassessed"])
+        self.assertEqual(decode(new["paths"][0][1]["validation"]),["V0","unassessed"])
         masked = report(p, endpoints="DA", validation=self.val, hide=["DA"])
         self.assertEqual(masked["candidates"][0][0]["prior_results"],"[]")
         strict = report(p, endpoints="AD", validation=self.val,min_validation="V0")
