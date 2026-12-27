@@ -33,3 +33,36 @@ The [controlled replay](outputs/handoff.tsv) deliberately restricted the search 
 ## Reproduction
 
 Run the [repository verification](../../README.md) from the tool root. To inspect a rebuilt panel separately, use `python3 -m applications.jewish.prepare ../jewish-genetics --out work/rebuilt`. This command requires the source repository and its registered Git objects. The released panel, searches and replay work independently. Keep measurement files and the active register in the ignored work directory. An updated study release needs a separately identified panel and a fresh verification.
+
+### Backward screen replay
+
+The optional [replay script](backward_replay.py) tests the experimental
+[backward snowballing protocol](../../tools/experimental/BACKWARD_SNOWBALL.md)
+on 5,120 frozen modern starts and 5,137 eligible historical profiles.
+It reads the [public study](https://github.com/dgoldman0/jewish-genetics/tree/7b2d8fdefc895ccc09aac6f6f9a7516c3bbcadfd/modern_placement/04_backward)
+from the same pinned revision as the importer. The script checks the
+public matrix and marker map against the original input manifest, and
+the prepared arrays against the single-person study's file digests.
+
+Set `source` to the study repository and `matrix` to
+`medieval_jewish_and_hist_2m.npz`. Provide a `cache` directory with
+`v66.p1_2M_compatibility.aadr.patch.PUB.snp`, `AA.npz`, `AB.npz`,
+`BB.npz`, `both_arrays.npy` and `map.npz`. The study's
+[reproduction guide](https://github.com/dgoldman0/jewish-genetics/blob/7b2d8fdefc895ccc09aac6f6f9a7516c3bbcadfd/modern_placement/04_backward/REPRODUCE.md)
+describes preparation of those inputs. Use a fresh output directory
+with at least 6 GB of available scratch storage.
+
+```sh
+OPENBLAS_NUM_THREADS=1 python3 -B applications/jewish/backward_replay.py \
+    --source "$source" --cache "$cache" --matrix "$matrix" --out work/backward
+```
+
+The replay checks the weaker target lists and original cutoff flags,
+direct entries, counts through each filter, and scores and peer ranks for
+all 15,127 passing paths among 159,900 opportunities. Of these paths,
+8,790 reach targets below the direct cutoff. The observed assignment
+and 39 within-site reassignments must reproduce the archived score
+counts overall, across three modern grids and across six period transitions.
+The study's additional population and cemetery subsets remain study-specific.
+The replay leaves the scan, extension and exchange reports in the output
+directory and removes its temporary genotype conversions.

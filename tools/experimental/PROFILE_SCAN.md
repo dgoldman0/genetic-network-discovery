@@ -50,7 +50,7 @@ reference alleles and frequencies before writing it.
 
 | File | Contents |
 |---|---|
-| `map.npz` | `q` holds the background frequency of the allele coded by dosage 2 at each marker. Optional `cm` retains higher precision within 0.0001 cM of the marker file. Optional Boolean `tv` must match its transversion mask. |
+| `map.npz` | `q` holds the background frequency of the allele coded by dosage 2 at each marker. Optional `cm` retains higher precision within 0.0001 cM of the marker file. Optional Boolean `tv` must match its transversion mask. For [backward snowballing](BACKWARD_SNOWBALL.md), include `array_sites` covering the full aligned modern arrays before filtering. |
 | `<grid>.npz` | Each additional archive defines a modern comparison grid. Use increasing zero-based marker indexes `loc`, modern frequencies `p` strictly between zero and one, a dosage matrix `g` with partners in rows and selected markers in columns, and unique string `ids` in row order. Optional `views` contains one comma-separated list of report groups per partner. |
 | `windows.tsv` | Required with grids. Supply `window chrom start_bp end_bp start_cm end_cm left mid right`. Each unique window identifies two slices of the full marker array, `[left, mid)` and `[mid, right)`. Bounds in base pairs are one-based and inclusive. |
 | `centromeres.tsv` | Required for the direct copy scan. Supply `chrom cent_start cent_end` in base pairs for every represented chromosome. |
@@ -154,6 +154,16 @@ The historical screen tests centered allele sharing and transversions in
 both halves, checks contributions from both allele states and fits a
 two-state tract model. These are screening criteria. Examine controls
 before interpreting the scores as evidence of relatedness.
+
+## Test an earlier match outside the modern arrays
+
+For diploid partner windows, add
+`--protocol tools/experimental/backward-snowball-v1.json` to `scan` to
+save weaker historical targets alongside the original entries. Then use
+`extend` to compare the two historical people on the same interval and
+`exchange` to repeat the comparison with substitutes from the same site.
+The [backward snowballing protocol](BACKWARD_SNOWBALL.md) gives the
+required marker union, date rules, matching groups and replay commands.
 
 ## Revisit the same matches after a network update
 

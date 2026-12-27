@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Prepare a historical archive, screen one or more aligned profiles, and follow measured links."""
+"""Scan aligned profiles, test historical extensions and follow measured links."""
 from __future__ import annotations
 
 import argparse
+import csv
 from pathlib import Path
 import sys
 
@@ -23,8 +24,20 @@ def scan(args, reference, out):
     queries = Queries(args.queries, reference)
     selected = unique_ids(args.profile) if args.profile else list(queries.rows)
     require(set(selected) <= queries.rows.keys(), "Unknown scan profile")
-    screen = Screen(args.prepared, reference, queries, selected)
-    screen.run()
+    options = {}
+    if args.protocol:
+        from profile_snowball import TARGET, provenance, read_protocol
+        protocol = read_protocol(args.protocol)
+        options = provenance(protocol)
+        with (out / "targets.tsv").open("w", encoding="utf-8", newline="") as stream:
+            writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+            writer.writerow(TARGET)
+            screen = Screen(args.prepared, reference, queries, selected,
+                            weak_z=protocol["weak_z"], save_target=writer.writerow)
+            screen.run()
+    else:
+        screen = Screen(args.prepared, reference, queries, selected)
+        screen.run()
     write_tsv(out / "starts.tsv", screen.starts, SEED)
     write_tsv(out / "entries.tsv", screen.entries, ENTRY)
     write_tsv(out / "assignments.tsv", screen.assignments,
@@ -43,7 +56,7 @@ def scan(args, reference, out):
     if args.panel:
         args.scan = out
         routes(args, reference, screen.entries, out / "routes")
-    record(out, "scan", reference=fingerprint(reference), queries=queries.digests, profiles=selected)
+    record(out, "scan", reference=fingerprint(reference), queries=queries.digests, profiles=selected, **options)
 
 
 def parser():
@@ -54,16 +67,24 @@ def parser():
     prep.add_argument("--reference", type=Path, required=True)
     prep.add_argument("--build", required=True)
     run = sub.add_parser("scan", help="Screen a directory of one or more prepared profiles")
+    run.add_argument("--protocol", type=Path, help="Retain diploid targets for this backward extension protocol")
+    extend = sub.add_parser("extend", help="Compare historical pairs once at markers outside the modern arrays")
+    extend.add_argument("--strata", type=Path, help="Dated historical strata TSV (default: prepared panel.tsv)")
+    exchange = sub.add_parser("exchange", help="Reassign intermediates within sites on the saved opportunities")
+    exchange.add_argument("--extension", type=Path, required=True, help="Completed extend directory")
+    exchange.add_argument("--test", choices=("scores", "full"), default="scores")
+    exchange.add_argument("--draws", type=int, default=39)
+    exchange.add_argument("--seed", type=int, default=1347)
     follow = sub.add_parser("routes", help="Revisit saved entries after a graph update")
     check = sub.add_parser("validate", help="Audit selected query pairs with one population fit")
-    for cmd in (prep, run, follow, check):
+    for cmd in (prep, run, follow, check, extend, exchange):
         cmd.add_argument("--out", type=Path, required=True, help="New private directory")
         if cmd != prep:
             cmd.add_argument("--prepared", type=Path, required=True)
     for cmd in (run, check):
         cmd.add_argument("--queries", type=Path, required=True)
         cmd.add_argument("--profile", action="append", help="Select a profile by ID (repeatable)")
-    for cmd in (follow, check):
+    for cmd in (follow, check, extend):
         cmd.add_argument("--scan", type=Path, required=True)
     for cmd in (run, follow):
         graph = cmd.add_mutually_exclusive_group(required=cmd == follow)
@@ -111,6 +132,13 @@ def main(argv=None):
             return 0
         subset = ["panel.tsv", "coordinates.npz"] if args.action == "routes" else None
         ref = verify(args.prepared, "reference", subset)
+        if args.action in ("extend", "exchange"):
+            from profile_snowball import extend, exchange
+            if args.action == "extend":
+                extend(args, ref, out)
+            else:
+                exchange(args, ref, out)
+            return 0
         saved = verify(args.scan, "scan", ["entries.tsv"])
         require(saved["reference"] == fingerprint(ref), "Different prepared reference")
         entries = read(args.scan / "entries.tsv", " ".join(ENTRY))

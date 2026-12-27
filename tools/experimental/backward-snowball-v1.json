@@ -1,0 +1,13 @@
+{
+  "protocol": "backward-snowball-v1",
+  "chronology": "band",
+  "weak_z": 1.5,
+  "min_calls": 100,
+  "min_tv": 20,
+  "min_z": 3.0,
+  "min_tv_z": 2.0,
+  "min_half_z": 0.0,
+  "min_gain": 0.0,
+  "min_tv_gain": 0.0,
+  "min_peers": 5
+}

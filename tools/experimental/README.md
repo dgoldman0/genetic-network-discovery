@@ -12,6 +12,9 @@ Use [`profile_scan.py`](PROFILE_SCAN.md) to scan one or several aligned
 profiles against a reusable historical reference, follow measured links
 and validate selected pairs together. The input guide covers diploid
 partners, phased copies, release changes and population fit reuse.
+The [backward snowballing protocol](BACKWARD_SNOWBALL.md) adds one
+historical comparison outside the modern arrays and a within-site
+reassignment test for diploid partner windows.
 
 ## `poseidon_to_roster.py` — Poseidon package metadata & pre-flight adapter
 

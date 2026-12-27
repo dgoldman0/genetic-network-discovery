@@ -142,6 +142,14 @@ def prepare(args, out):
         check_marker_set(z, digest)
         freq = z["q"].astype("f8")
         cm = z["cm"].astype("f8") if "cm" in z else smap.cm
+        # The filtered partner grids cannot reconstruct the original array union.
+        extra = {}
+        if "array_sites" in z:
+            sites = z["array_sites"]
+            require(sites.ndim == 1 and sites.dtype.kind in "iu" and len(sites)
+                    and 0 <= sites[0] and sites[-1] < m and (sites[1:] > sites[:-1]).all(),
+                    "Expected increasing marker indexes in array_sites")
+            extra["array_sites"] = sites.astype("i8")
         if "tv" in z:
             require(np.array_equal(z["tv"], smap.tv), "Different transversion mask")
     require(freq.shape == (m,) and ((freq >= 0) & (freq <= 1)).all(), "Invalid reference frequencies")
@@ -150,7 +158,7 @@ def prepare(args, out):
             np.all(np.diff(cm)[np.diff(smap.chrom) == 0] >= 0), "Different or unsorted genetic map")
     np.save(out / "packed.npy", packed)
     np.savez(out / "coordinates.npz", chrom=smap.chrom, bp=smap.bp, cm=cm)
-    np.savez(out / "model.npz", q=freq, tv=smap.tv)
+    np.savez(out / "model.npz", q=freq, tv=smap.tv, **extra)
     for name in ("markers.snp", "panel.tsv"):
         shutil.copyfile(bundle / name, out / name)
 
@@ -167,6 +175,8 @@ def prepare(args, out):
             require(loc.dtype.kind in "iu" and loc.ndim == 1 and len(loc) and
                     0 <= loc[0] and loc[-1] < m and (loc[1:] > loc[:-1]).all(),
                     f"Invalid marker indexes for {tag}")
+            if extra:
+                require(np.isin(loc, extra["array_sites"]).all(), f"array_sites omits markers from {tag}")
             require(p.shape == loc.shape and ((p > 0) & (p < 1)).all(), "Invalid partner frequencies")
             g = calls_of(z, "g", (len(partners), len(loc)))
             views = z["views"].tolist() if "views" in z else ["default"] * len(partners)

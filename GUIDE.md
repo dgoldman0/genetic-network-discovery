@@ -211,7 +211,10 @@ side of a family carries a match. Several views of the same DNA remain
 dependent observations.
 
 After a graph update, use `routes` to retrace saved matches. New direct
-matches require the corresponding genotypes. Use `validate` for a
+matches require the corresponding genotypes. To test earlier candidates
+on the same interval at markers absent from both modern arrays, use
+the [backward snowballing protocol](tools/experimental/BACKWARD_SNOWBALL.md).
+It requires the full array marker lists at preparation. Use `validate` for a
 separate comparison with unrelated peers. The [input and reuse guide](tools/experimental/PROFILE_SCAN.md)
 explains which changes require another fit.
 

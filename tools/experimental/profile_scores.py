@@ -124,25 +124,50 @@ def detail(raw, allele, p, q, tv, cm, mid, direct=False):
     return {k: round(float(v), 8) for k, v in scores.items()}
 
 
-def shortlist(packed, loc, allele, p, q, tv, mid, direct):
+def half_scores(raw, allele, p, q, tv):
+    """First-stage scores before balance, tract and local replication checks."""
+    called = raw < 3
+    delta = allele - p
+    residual = np.where(called, (raw * .5 - q) * delta, 0.)
+    variance = called * (delta * delta * q * (1 - q))
+    score = residual.sum(1) / np.sqrt(np.maximum(1.e-15, variance.sum(1)))
+    tv_score = residual[:, tv].sum(1) / np.sqrt(np.maximum(1.e-15, variance[:, tv].sum(1)))
+    valid = (called.sum(1) >= 25) & (called[:, tv].sum(1) >= 5) & (tv_score > 1.e-12)
+    return np.where(valid, score, -np.inf)
+
+
+def shortlist(packed, loc, allele, p, q, tv, mid, direct, *, weak_z=None, save_target=None):
     # The first half must pass independently. Avoid decoding the other
     # half for most rows. Recheck every survivor at full precision.
     if min(mid, len(loc) - mid) < (40 if direct else 25):
         return
     delta = allele[:mid] - p[:mid]
     v = delta * delta * q[:mid] * (1 - q[:mid])
+    cutoff = weak_z if save_target else 2.5
     for start in range(0, len(packed), 1024):
         block = packed[start:start+1024]
         raw = unpack(block, loc[:mid])
         ok = raw < 3
         score = np.where(ok, (raw * .5 - q[:mid]) * delta, 0.).sum(axis=1)
         var = (ok * v).sum(axis=1)
-        candidates = (ok.sum(1) >= (40 if direct else 25)) & (
-            score >= 2.5 * np.sqrt(np.maximum(1.e-15, var)) - 1.e-10)
+        scale = np.sqrt(np.maximum(1.e-15, var))
+        candidates = (ok.sum(1) >= (40 if direct else 25)) & (score >= cutoff * scale - 1.e-10)
         good = np.flatnonzero(candidates)
-        if len(good):
-            for j, calls in zip(good, unpack_at(block, good, loc)):
-                yield start + int(j), calls
+        if not len(good):
+            continue
+        calls = unpack_at(block, good, loc)
+        if save_target:
+            # Save both cutoffs independently of the stronger entry filters.
+            halves = [half_scores(calls[:, s], allele[s], p[s], q[s], tv[s])
+                      for s in (slice(None, mid), slice(mid, None))]
+            weakest = np.minimum(*halves)
+            for i in np.flatnonzero(weakest >= cutoff):
+                save_target(start + int(good[i]), int(weakest[i] >= 2.5))
+            # Preserve the exact ordinary shortlist going into detail().
+            keep = score[good] >= 2.5 * scale[good] - 1.e-10
+            good, calls = good[keep], calls[keep]
+        for j, row in zip(good, calls):
+            yield start + int(j), row
 
 
 def contrast(target, opposite, raw, mid):
@@ -193,8 +218,9 @@ ENTRY = ("profile subject kind mode views seed window grid partner person".split
 
 
 class Screen:
-    def __init__(self, folder, manifest, queries, selected):
+    def __init__(self, folder, manifest, queries, selected, *, weak_z=None, save_target=None):
         self.queries = queries
+        self.weak_z, self.save_target = weak_z, save_target
         self.diploid = queries.diploid.intersection(selected)
         self.ids = [r["genetic_id"] for r in read(folder / "panel.tsv", "genetic_id")]
         require(self.ids and not (set(self.ids) & queries.rows.keys()), "Query and historical IDs collide")
@@ -203,6 +229,9 @@ class Screen:
             self.chrom, self.bp, self.cm = z["chrom"], z["bp"], z["cm"]
         with np.load(folder / "model.npz") as z:
             self.q, self.tv = z["q"], z["tv"]
+            if save_target:
+                require("array_sites" in z, "Prepare the full pre-filter array_sites union for extension")
+                require(self.diploid, "Backward extension requires at least one diploid profile")
         self.windows = {}
         if manifest["grids"]:
             self.windows = {r["window"]: r for r in read(folder / "windows.tsv", "window")}
@@ -234,7 +263,12 @@ class Screen:
         q, tv, cm = self.q[loc], self.tv[loc], self.cm[loc]
         row = self.queries.rows[name]
         direct = mode == "direct"
-        for j, calls in shortlist(self.packed, loc, allele, p, q, tv, mid, direct):
+        save = None
+        if mode == "diploid" and self.save_target:
+            def save(j, already):
+                self.save_target([name, meta["seed"], self.ids[j], already])
+        for j, calls in shortlist(self.packed, loc, allele, p, q, tv, mid, direct,
+                                  weak_z=self.weak_z, save_target=save):
             if mode != "diploid" and j in self.local:
                 continue
             score = detail(calls, allele, p, q, tv, cm, mid, direct)
