@@ -5,6 +5,7 @@ the [combined release](RELEASE.md).
 
 * [Screen prepared genotypes](#screen-prepared-genotypes), [choose a counting backend](#choose-a-counting-backend)
   or [prescreen a large archive](#prescreen-a-large-archive).
+* [Find a third person from a shared interval](#find-a-third-person-from-a-shared-interval).
 * [Search a reviewed network](#search-a-reviewed-network) and
   [track independent measurements](#track-independent-measurements).
 * [Compare family histories and chromosome copies](#compare-family-histories-and-chromosome-copies)
@@ -217,6 +218,92 @@ the [backward snowballing protocol](tools/experimental/BACKWARD_SNOWBALL.md).
 It requires the full array marker lists at preparation. Use `validate` for a
 separate comparison with unrelated peers. The [input and reuse guide](tools/experimental/PROFILE_SCAN.md)
 explains which changes require another fit.
+
+### Find a third person from a shared interval
+
+Use a [reviewed pair interval](#find-overlapping-regions-and-changes-of-partner)
+to shortlist people and locate possible ends of a match. The experimental
+[consensus scanner](tools/experimental/scan_consensus.py) needs reliable
+diploid genotypes for the pair. If one person carries A/A and the other
+A/C, a shared copy must carry A at that marker. Two A/C calls leave the
+allele unresolved.
+
+#### Rank candidates
+
+Choose the eligible people, full interval and shorter windows before
+inspecting any third person's endpoints. For distant matches, exclude
+duplicates and the pair's known close relatives.
+
+Use [packed bundles](tools/experimental/README.md) with identical marker
+files and aligned alleles. Keep heterozygotes in the pair's bundle
+(`--het-policy keep`). For the frequency reference, list ancestry-matched
+target IDs in the file named by `reference_ids`. Here `C1` and `C2` are
+example pair IDs and `cm` denotes centimorgans.
+
+```sh
+python3 -B tools/experimental/scan_consensus.py \
+    --bundle "$targets" --diploid-bundle "$diploids" --af-ids "$reference_ids" \
+    --locus whole:chr1:20-32cm:C1,C2 --locus left:chr1:20-28cm:C1,C2 \
+    --locus right:chr1:24-32cm:C1,C2 --specificity-all-loci --out work/consensus
+```
+
+Check coverage and conflicts in `loci_summary.tsv`. Compare the ranks in
+`specificity.tsv` with a separate ranking by the fraction of matching
+alleles among the same people. Review `continuity_flag` in `hits.tsv`
+separately.
+
+In a [medieval Jewish replay](https://github.com/dgoldman0/jewish-genetics/tree/99f99ed9a1702e4536d0cf16d663e9ab74acdf06/jewish_levantine_sharing/locus_replay),
+the recorded third person ranked in the top three under both frequency
+references in six of seven comparisons over whole intervals and all
+seven with eight-centimorgan windows. Simple agreement recovered six
+at either scale. Only one short-window comparison passed continuity
+under both references. The search and the earlier records used the
+same imputed genomes, so these results measure retrieval.
+
+#### Check the ends
+
+Compare the candidate with each member across both halves and flanks.
+Where both members carry A/C, a third person's A/A fixes A only under
+the hypothesis that all three share a copy. Where the pair already
+predicts A, a reliable C/C call conflicts with that hypothesis. A single
+observed C from a pseudo-haploid sample could come from the other
+chromosome. Map conflicts alongside coverage and transversions to see
+where agreement changes. Neither rank nor the last conflict establishes
+a continuous inherited segment or a precise endpoint.
+
+#### Check what another relative adds
+
+This step requires a separate analysis with reviewed parentage and
+reliable diploid calls. If father and child both carry A/C and the mother
+carries A/A, the father transmitted C. Keep the mother out of the
+father–child template. Adding her as a carrier would ask which allele
+all three share and select A.
+
+When two father–child searches return the same person, count markers
+where the father's copies differ in each window. Then count the sites
+the mother resolves that neither search used for ranking. Record how
+many the candidate covers, counting each position once across siblings.
+Where the father's copies are alike, the two searches largely repeat
+the same evidence. New predictions test only the regions they cover,
+and nearby markers can remain linked to the original search.
+
+Compare the candidate with unrelated peers matched for population,
+period, assay and coverage. For each peer, compare agreement with the
+predictions at sites called in both people. Report transversions separately.
+
+Set minimum counts and accuracy requirements in advance. Hide a known
+parent and check predictions against that parent's homozygous calls.
+Sparse windows are inconclusive. If the control fails, use the comparison
+only to diagnose the data. A miss can weigh against a lead only after
+controls show adequate detection power under comparable conditions.
+
+In the [Karasuk-3 family](https://github.com/dgoldman0/adna-cross-site-kinship/tree/767a5cc6a26a6b1e8a7d292f7513570a270db0f6/63_karasuk3_consensus_snowball/paternal_chr2),
+both sons led to the same people on chromosome 2. Where agreement
+was strongest, from 96 to 100 centimorgans, the father's copies differed
+at only two of 1,471 called markers. All 58 predictions the mother added
+fell between 101 and 104 centimorgans. With the father hidden, prediction
+accuracy for each son fell below the study's 98% threshold. The matches
+remain leads.
 
 ### Carry evidence into a network
 
