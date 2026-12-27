@@ -8,6 +8,11 @@ upstream archive curation, large multi-continental pre-screens, cross-package
 diagnostics, and curated JSONL serialization outside the core wheels as
 defined in [SCOPE.md](../../SCOPE.md).
 
+Use [`profile_scan.py`](PROFILE_SCAN.md) to scan one or several aligned
+profiles against a reusable historical reference, follow measured links
+and validate selected pairs together. The input guide covers diploid
+partners, phased copies, release changes and population fit reuse.
+
 ## `poseidon_to_roster.py` — Poseidon package metadata & pre-flight adapter
 
 Reads a Poseidon package (`POSEIDON.yml` + `.janno` + optional `.ssf` and
@@ -259,6 +264,15 @@ PRESCREEN_TEST_ROCM=1 OPENBLAS_NUM_THREADS=1 python3 -B -m unittest discover \
 ```
 
 ## `stage2_validate.py` — Parameterized Stage-2 nearest-peer validation runner
+
+Use `--workers` to score several pairs against a single decoded bundle and
+population fit. For an on-demand fit, `--count-backend` and
+`--gpu-memory-mib` select the same counters as the global prescreen.
+`--save-fit` writes the embedding and peer ratios to `embedding.npz`.
+Supply it later with `--embedding` on the same bundle and fit settings.
+For intervals specific to individual pairs, provide `--pair-windows`
+with tab-separated columns `a b chrom start_cm end_cm`. Each pair must
+also occur in the target list.
 
 Runs the recurring pseudo-haploid deep-audit battery on nominated pairs
 (`--pair A B` or `--pairs-tsv`) from a packed bundle and optional

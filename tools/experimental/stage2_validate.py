@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 import csv
 from dataclasses import dataclass
 import math
@@ -40,6 +41,7 @@ if str(TOOLS_DIR) not in sys.path:
 
 from prescreen_global import (  # noqa: E402
     AutosomalMap,
+    counting_backend,
     file_sha256,
     fit_oof_svd,
     load_packed_bundle,
@@ -475,13 +477,21 @@ def _score_genetic_kinship_pair(
     return out
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, load_bundle=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--bundle", type=Path, required=True,
                     help="Packed Adaptive Kinship bundle directory (panel.tsv, markers.snp, panel.npz)")
     ap.add_argument("--out", type=Path, required=True, help="Fresh output directory")
     ap.add_argument("--embedding", type=Path,
                     help="Optional embedding.npz from prescreen_global.py (computed on the fly if omitted)")
+    ap.add_argument("--save-fit", action="store_true",
+                    help="Save the on-demand population fit and full peer ratios for this exact bundle")
+    ap.add_argument("--workers", type=int, default=1, help="Pair workers sharing one decoded bundle and fit")
+    ap.add_argument("--count-backend", choices=("numpy", "cuda", "rocm"), default="numpy",
+                    help="Counter for an on-demand fit")
+    ap.add_argument("--gpu-memory-mib", type=int, help="Maximum GPU workspace for the fit")
+    ap.add_argument("--pair-windows", type=Path,
+                    help="Additional pair-specific audits (TSV with a, b, chrom, start_cm, end_cm)")
     ap.add_argument("--pair", nargs=2, action="append", default=[], metavar=("A", "B"),
                     help="Target pair of genetic_ids to validate (repeatable)")
     ap.add_argument("--pairs-tsv", type=Path,
@@ -526,6 +536,10 @@ def main(argv: list[str] | None = None) -> int:
         raise ValueError(f"Output directory {args.out} already exists and is non-empty")
     if args.loco and not args.with_genetic_kinship:
         raise ValueError("--loco requires --with-genetic-kinship")
+    if args.workers < 1 or (args.save_fit and args.embedding):
+        raise ValueError("Use positive --workers and only one of --embedding and --save-fit")
+    if args.embedding and (args.count_backend != "numpy" or args.gpu_memory_mib is not None):
+        raise ValueError("Counting options apply only when fitting an embedding")
 
     target_pairs: list[tuple[str, str]] = []
     seen_p: set[tuple[str, str]] = set()
@@ -547,6 +561,17 @@ def main(argv: list[str] | None = None) -> int:
         raise ValueError("Supply at least one target pair via --pair or --pairs-tsv")
 
     manual_windows = [_parse_window(w) for w in args.window]
+    pair_windows = defaultdict(list)
+    if args.pair_windows:
+        with args.pair_windows.open(encoding="utf8", newline="") as stream:
+            data = csv.DictReader(stream, delimiter="\t")
+            if not {"a", "b", "chrom", "start_cm", "end_cm"} <= set(data.fieldnames or ()):
+                raise ValueError("Invalid --pair-windows columns")
+            for r in data:
+                key = tuple(sorted((r["a"], r["b"])))
+                if key not in seen_p:
+                    raise ValueError("Window references a pair outside the requested targets")
+                pair_windows[key].append(_parse_window(f"{r['chrom']}:{r['start_cm']}-{r['end_cm']}"))
 
     # Validate optional package imports upfront so failures happen fast
     pm_mod = None
@@ -563,7 +588,7 @@ def main(argv: list[str] | None = None) -> int:
             raise ImportError("--with-genetic-kinship requires genetic_kinship to be importable") from e
 
     t0 = monotonic()
-    rows, smap, G, digests, n_het = load_packed_bundle(
+    rows, smap, G, digests, n_het = (load_bundle or load_packed_bundle)(
         args.bundle,
         het_policy=args.het_policy,
         seed=args.seed + 2000,
@@ -587,11 +612,16 @@ def main(argv: list[str] | None = None) -> int:
             excl_adj[b].add(a)
 
     # Load or compute SVD embedding
+    fit_inputs = dict(panel_sha256=digests["panel.npz"], roster_sha256=digests["panel.tsv"],
+                      het_policy=args.het_policy, seed=args.seed, exclude_regions=not args.no_region_exclusions,
+                      primary_only=not args.include_nonprimary, rank=args.rank)
     r_all_mat: np.ndarray | None = None
     emb_sha = "computed_on_fly"
     if args.embedding:
         emb_sha = file_sha256(args.embedding)
         with np.load(args.embedding, allow_pickle=False) as z:
+            if "stage2_fit" in z and any(z[k].item() != v for k, v in fit_inputs.items()):
+                raise ValueError("Different Stage-2 fit inputs or parameters")
             if "snp_sha256" in z and str(z["snp_sha256"]) != digests["markers.snp"]:
                 raise ValueError("embedding.npz snp_sha256 does not match bundle markers.snp")
             emb_gids = [str(x) for x in z["genetic_id"]]
@@ -601,11 +631,18 @@ def main(argv: list[str] | None = None) -> int:
             if "r_all" in z:
                 r_all_mat = np.array(z["r_all"], dtype=np.float32)
     else:
-        oof = fit_oof_svd(G, smap, rank=args.rank, seed=args.seed, emb_seed=args.seed + 57,
-                          min_ov_all=min(20_000, max(50, m // 4)),
-                          min_ov_tv=min(4_000, max(20, int(smap.tv.sum()) // 4)))
+        with counting_backend(args.count_backend, args.gpu_memory_mib) as counter:
+            oof = fit_oof_svd(G, smap, rank=args.rank, seed=args.seed, emb_seed=args.seed + 57,
+                              min_ov_all=min(20_000, max(50, m // 4)),
+                              min_ov_tv=min(4_000, max(20, int(smap.tv.sum()) // 4)), count_block=counter)
         X_emb = oof["embedding"]
         r_all_mat = oof["r_all"]
+        del oof
+        if args.save_fit:
+            args.out.mkdir(parents=True, exist_ok=True)
+            np.savez(args.out / "embedding.npz", stage2_fit=1, genetic_id=gids,
+                     snp_sha256=digests["markers.snp"], embedding=X_emb, r_all=r_all_mat, **fit_inputs)
+            emb_sha = file_sha256(args.out / "embedding.npz")
 
     # Compute baseline median p0 only if r_all_mat is absent
     baseline_p0 = 0.25
@@ -666,7 +703,9 @@ def main(argv: list[str] | None = None) -> int:
         pm_grid = pm_mod.grid(smap) if pm_mod is not None else None
         gk_eng = gk_model_mod.engine(gk_dir) if gk_model_mod is not None else None
 
-        for a_id, b_id in target_pairs:
+        def score_pair(target):
+            a_id, b_id = target
+            peer_rows, sub_rows, tract_rows = [], [], []
             ia, ib = gid_to_i[a_id], gid_to_i[b_id]
             selected = select_nearest_peers(
                 ia, ib, X_emb, eligible_peers, gids, excl_adj,
@@ -729,7 +768,7 @@ def main(argv: list[str] | None = None) -> int:
                     if st["null_n_tv"] > 0 and st["null_le_pair_tv"] == 0:
                         zero_null_tv += 1
 
-            for c, lo, hi in manual_windows:
+            for c, lo, hi in manual_windows + pair_windows.get(target, []):
                 st = segment_null_audit(
                     a_id, b_id, smap, G, sc_a, sc_b, ones, zeros, peer_idxs, c, lo, hi,
                     null_peers=args.null_peers, source_tag="manual_window",
@@ -798,7 +837,17 @@ def main(argv: list[str] | None = None) -> int:
                     row["loco_all"] = f"{la_ok}/22"
                     row["loco_tv"] = f"{lt_ok}/22"
 
-            summary_rows.append(row)
+            return row, peer_rows, sub_rows, tract_rows
+
+        # map preserves input order regardless of completion order. Each worker
+        # owns its scratch arrays and reads the same immutable reference data.
+        with ThreadPoolExecutor(max_workers=args.workers) as pool:
+            results = map(score_pair, target_pairs) if args.workers == 1 else pool.map(score_pair, target_pairs)
+            for row, peers, substitutions, tracts in results:
+                summary_rows.append(row)
+                peer_rows.extend(peers)
+                sub_rows.extend(substitutions)
+                tract_rows.extend(tracts)
 
     args.out.mkdir(parents=True, exist_ok=True)
     sum_fields = [
@@ -858,6 +907,11 @@ def main(argv: list[str] | None = None) -> int:
         dict(key="seed", value=str(args.seed)),
         dict(key="elapsed_seconds", value=str(elapsed)),
     ]
+    if args.workers != 1 or args.save_fit or args.count_backend != "numpy" or args.pair_windows:
+        manifest.extend([dict(key="workers", value=str(args.workers)),
+                         dict(key="count_backend", value="cached" if args.embedding else args.count_backend),
+                         dict(key="pair_windows_sha256", value=file_sha256(args.pair_windows)
+                              if args.pair_windows else "none")])
     write_tsv(args.out / "stage2_manifest.tsv", manifest, ["key", "value"])
     return 0
 

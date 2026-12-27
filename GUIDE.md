@@ -186,6 +186,35 @@ The [global prescreen benchmark](tools/experimental/prescreen_benchmark/batching
 and [Adaptive Kinship benchmark](adaptive_kinship/PERFORMANCE.md) distinguish
 counting tests from complete runs and document the memory tradeoffs.
 
+### Scan one profile or a group
+
+Use the experimental [profile scanner](tools/experimental/PROFILE_SCAN.md)
+from a source checkout with NumPy. A network release supplies measured
+links. The scanner also needs aligned historical genotypes, reference
+frequencies and, for diploid queries, modern comparison profiles.
+Prepare those inputs once. Keep the query files and results in private
+working storage.
+
+```sh
+tool=tools/experimental/profile_scan.py
+python3 -B "$tool" prepare --bundle "$bundle" --reference "$reference" \
+    --build "$build" --out work/prepared
+python3 -B "$tool" scan --prepared work/prepared --queries "$queries" \
+    --collection "$collection" --out work/group
+```
+
+The scan includes every row in the query manifest. Add `--profile ID`
+to select one row, or repeat it to select a group. Review `summary.tsv`
+and `entries.tsv` before interpreting the paths and shared intervals
+under `routes/`. A phased or inferred copy can help distinguish which
+side of a family carries a match. Several views of the same DNA remain
+dependent observations.
+
+After a graph update, use `routes` to retrace saved matches. New direct
+matches require the corresponding genotypes. Use `validate` for a
+separate comparison with unrelated peers. The [input and reuse guide](tools/experimental/PROFILE_SCAN.md)
+explains which changes require another fit.
+
 ### Carry evidence into a network
 
 Review identity, repeated assays, coverage, damage, dates and transversion

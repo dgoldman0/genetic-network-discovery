@@ -560,7 +560,10 @@ def fit_oof_svd(
         lo, hi = np.searchsorted(smap.chrom, (c, c + 1))
         if hi <= lo:
             continue
-        ov_c, d_c = count_block(G[:, lo:hi], G[:, lo:hi], chunk=chunk)
+        # The NumPy counter can share both masks and exploit symmetry only
+        # when the two inputs are the same view.
+        chromosome = G[:, lo:hi]
+        ov_c, d_c = count_block(chromosome, chromosome, chunk=chunk)
         fold_ov_all[f_idx] += ov_c
         fold_d_all[f_idx] += d_c
 
@@ -714,7 +717,7 @@ def fit_oof_svd(
     )
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, load_bundle=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--bundle", type=Path, required=True,
                     help="Packed Adaptive Kinship bundle directory (panel.tsv, markers.snp, panel.npz)")
@@ -784,30 +787,33 @@ def main(argv: list[str] | None = None) -> int:
     if args.identity_only and (args.basis_col or args.basis_ids):
         raise ValueError("--basis-col/--basis-ids cannot be combined with --identity-only")
 
-    if args.gpu_memory_mib is not None:
-        if args.count_backend == "numpy" or args.gpu_memory_mib < 1:
-            raise ValueError("--gpu-memory-mib requires a GPU backend and a positive size")
-
     t0 = monotonic()
-    if args.count_backend == "rocm":
+    with counting_backend(args.count_backend, args.gpu_memory_mib) as counter:
+        return _screen(args, t0, counter, load_bundle or load_packed_bundle)
+
+
+def counting_backend(name, memory_mib):
+    """Use the same pseudo-haploid counter for the prescreen and targeted fits."""
+    if memory_mib is not None and (name == "numpy" or memory_mib < 1):
+        raise ValueError("--gpu-memory-mib requires a GPU backend and a positive size")
+    if name == "rocm":
         if __package__:
             from .prescreen_rocm import RocmCounter
         else:
             from prescreen_rocm import RocmCounter
-        backend = RocmCounter(args.gpu_memory_mib or 2048)
-    elif args.count_backend == "cuda":
+        return RocmCounter(memory_mib or 2048)
+    if name == "cuda":
         if __package__:
             from .prescreen_cuda import CudaCounter
         else:
             from prescreen_cuda import CudaCounter
-        backend = CudaCounter(args.gpu_memory_mib or 2048)
-    else:
-        backend = nullcontext(_accumulate_gemm_block)
-    with backend as counter:
-        return _screen(args, t0, counter)
+        return CudaCounter(memory_mib or 2048)
+    if name != "numpy":
+        raise ValueError(f"Unknown counter {name}")
+    return nullcontext(_accumulate_gemm_block)
 
 
-def _screen(args: argparse.Namespace, t0: float, counter) -> int:
+def _screen(args: argparse.Namespace, t0: float, counter, load_bundle) -> int:
     audit: list[dict] = []
 
     def count_block(left, right, *, chunk):
@@ -825,7 +831,7 @@ def _screen(args: argparse.Namespace, t0: float, counter) -> int:
         ))
         return ov, d
 
-    rows, smap, G, digests, n_het = load_packed_bundle(
+    rows, smap, G, digests, n_het = load_bundle(
         args.bundle,
         het_policy=args.het_policy,
         seed=args.seed + 2000,
