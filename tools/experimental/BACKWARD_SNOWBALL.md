@@ -8,14 +8,14 @@ modern arrays?
 The experimental `backward-snowball-v1` protocol tests one such step.
 `extend` nominates historical pairs from aligned calls, even when no
 network link exists. `exchange` tests what the particular intermediate
-person contributes across all eligible comparisons. Use [`routes`](PROFILE_SCAN.md#revisit-the-same-matches-after-a-network-update)
+person contributes across all eligible comparisons. Use [`routes`](../PROFILE_SCAN.md#revisit-the-same-matches-after-a-network-update)
 to follow measured links. All three commands leave panels, work requests
 and survey registers untouched.
 
 ## Prepare the study inputs
 
 Use Python 3.10 or later and NumPy in a source checkout. Follow the
-[profile scanner input guide](PROFILE_SCAN.md) for the packed historical
+[profile scanner input guide](../PROFILE_SCAN.md) for the packed historical
 bundle, modern grids, windows and queries. Use one reviewed historical
 record per person. Resolve duplicate records, exclusions and holds in
 the input cohort. No graph is required.
@@ -63,15 +63,14 @@ Use a fresh output directory for each step. This example uses the
 matching columns in the prepared roster.
 
 ```sh
-tool=tools/experimental/profile_scan.py
 protocol=tools/experimental/backward-snowball-v1.json
-python3 -B "$tool" prepare --bundle "$bundle" --reference "$reference" \
+python3 -B -m tools.profile_scan prepare --bundle "$bundle" --reference "$reference" \
     --build "$build" --out work/prepared
-python3 -B "$tool" scan --prepared work/prepared --queries "$queries" \
+python3 -B -m tools.profile_scan scan --prepared work/prepared --queries "$queries" \
     --protocol "$protocol" --out work/screen
-python3 -B "$tool" extend --prepared work/prepared --scan work/screen \
+python3 -B -m tools.profile_scan extend --prepared work/prepared --scan work/screen \
     --out work/earlier
-python3 -B "$tool" exchange --prepared work/prepared --extension work/earlier \
+python3 -B -m tools.profile_scan exchange --prepared work/prepared --extension work/earlier \
     --test scores --draws 39 --seed 1347 --out work/controls
 ```
 

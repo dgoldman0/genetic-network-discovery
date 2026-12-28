@@ -56,7 +56,7 @@ on the held-out chromosomes. Regional analysis refines that expectation
 along each chromosome.
 
 Use a roster (`panel.tsv`), packed genotypes (`panel.npz`) and an ordered
-GRCh37 map (`markers.snp`). The [experimental helpers](tools/experimental/README.md)
+GRCh37 map (`markers.snp`). The [source tools](tools/README.md)
 can prepare these files from public archives. For the synthetic example,
 generate the bundle and run the following commands in the same shell.
 
@@ -85,7 +85,7 @@ adaptive-kinship background --roster "$bundle/panel.tsv" --archive "$bundle/pane
 
 ### Review a first-degree pair
 
-Use the experimental [first-degree review](adaptive_kinship/README.md#compare-full-siblings-with-a-parent-and-child)
+Use the [first-degree review](adaptive_kinship/README.md#compare-full-siblings-with-a-parent-and-child)
 when independent evidence supports that degree of kinship. The demo
 includes a parent and child (`S08` and `S10`) and full siblings (`S10`
 and `S11`). Keep the full panel for background estimation.
@@ -164,7 +164,7 @@ Changing the implementation starts a separate set of background checkpoints.
 
 ### Prescreen a large archive
 
-The experimental `prescreen_global.py` script runs from the source
+The `tools.prescreen_global` command runs from the source
 checkout. It ranks genome-wide leads using its own population model.
 By default it samples a single allele at heterozygous sites, whereas
 Adaptive Kinship retains those calls in its mismatch counts.
@@ -172,16 +172,18 @@ Adaptive Kinship retains those calls in its mismatch counts.
 To check only for duplicate profiles on the demo bundle, run
 
 ```sh
-python3 -B tools/experimental/prescreen_global.py --bundle "$bundle" \
+python3 -B -m tools.prescreen_global --bundle "$bundle" \
     --identity-only --out work/identity
 ```
 
 Inspect `work/identity/identity_audit.tsv`. On a study panel, omit
 `--identity-only` and choose a fresh output directory to produce
-`prescreen_leads.tsv` and `embedding.npz` for [follow-up checks](tools/experimental/README.md).
+`prescreen_leads.tsv` and `embedding.npz` for [follow-up checks](tools/README.md).
+For more than 2,000 profiles, include `--save-ratio-matrix` when you
+want to reuse adjusted peer ratios for pair validation.
 Query options narrow the duplicate check and filter reported leads.
 The full prescreen still fits and scores the panel. Add `--audit-counts`
-to CPU and GPU runs to [compare count digests](tools/experimental/README.md#decoding-and-optional-gpu-counting).
+to CPU and GPU runs to [compare count digests](tools/README.md#decoding-and-optional-gpu-counting).
 
 The [global prescreen benchmark](tools/experimental/prescreen_benchmark/batching.md)
 and [Adaptive Kinship benchmark](adaptive_kinship/PERFORMANCE.md) distinguish
@@ -189,7 +191,7 @@ counting tests from complete runs and document the memory tradeoffs.
 
 ### Scan one profile or a group
 
-Use the experimental [profile scanner](tools/experimental/PROFILE_SCAN.md)
+Use the [profile scanner](tools/PROFILE_SCAN.md)
 from a source checkout with NumPy. A network release supplies measured
 links. The scanner also needs aligned historical genotypes, reference
 frequencies and, for diploid queries, modern comparison profiles.
@@ -197,10 +199,9 @@ Prepare those inputs once. Keep the query files and results in private
 working storage.
 
 ```sh
-tool=tools/experimental/profile_scan.py
-python3 -B "$tool" prepare --bundle "$bundle" --reference "$reference" \
+python3 -B -m tools.profile_scan prepare --bundle "$bundle" --reference "$reference" \
     --build "$build" --out work/prepared
-python3 -B "$tool" scan --prepared work/prepared --queries "$queries" \
+python3 -B -m tools.profile_scan scan --prepared work/prepared --queries "$queries" \
     --collection "$collection" --out work/group
 ```
 
@@ -216,28 +217,28 @@ matches require the corresponding genotypes. To test earlier candidates
 on the same interval at markers absent from both modern arrays, use
 the [backward snowballing protocol](tools/experimental/BACKWARD_SNOWBALL.md).
 It requires the full array marker lists at preparation. Use `validate` for a
-separate comparison with unrelated peers. The [input and reuse guide](tools/experimental/PROFILE_SCAN.md)
+separate comparison with unrelated peers. The [input and reuse guide](tools/PROFILE_SCAN.md)
 explains which changes require another fit.
 
 ### Find a third person from a shared interval
 
 Start with a [reviewed pair interval](#find-overlapping-regions-and-changes-of-partner)
-and reliable diploid genotypes for both people. The experimental
-[consensus scanner](tools/experimental/scan_consensus.py) ranks candidates
+and reliable diploid genotypes for both people. The
+[consensus scanner](tools/scan_consensus.py) ranks candidates
 at markers where the pair specifies an allele on a possible shared copy.
 For example, A/A and A/C specify A. Two A/C calls leave the allele
 unresolved.
 
 Choose the candidate pool, full interval and shorter windows before
 inspecting any candidate's endpoints. For distant matches, exclude
-duplicates and the pair's known close relatives. Use [packed bundles](tools/experimental/README.md)
+duplicates and the pair's known close relatives. Use [packed bundles](tools/README.md)
 with identical marker files and aligned alleles. Keep heterozygotes
 in the pair's bundle (`--het-policy keep`). For the frequency reference,
 list ancestry-matched target IDs in the file named by `reference_ids`.
 Here `C1` and `C2` are example pair IDs and `cm` denotes centimorgans.
 
 ```sh
-python3 -B tools/experimental/scan_consensus.py \
+python3 -B -m tools.scan_consensus \
     --bundle "$targets" --diploid-bundle "$diploids" --af-ids "$reference_ids" \
     --locus whole:chr1:20-32cm:C1,C2 --locus left:chr1:20-28cm:C1,C2 \
     --locus right:chr1:24-32cm:C1,C2 --specificity-all-loci --out work/consensus
@@ -533,7 +534,7 @@ This checks documentation links, network searches, measurement exchange,
 matched reassignment and archived pedigree comparisons. Use `--source`
 with a local `jewish-genetics` checkout to rebuild inputs from pinned revisions.
 The [contributor guide](CONTRIBUTING.md#verification-before-opening-a-pr)
-lists the separate numerical, experimental and GPU tests.
+lists the numerical, source tool and GPU tests.
 
 * [Design and acceptance tests](DESIGN.md), [public application](applications/jewish/README.md)
   and [updated survey](applications/jewish/update/README.md)

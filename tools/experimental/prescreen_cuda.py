@@ -1,7 +1,7 @@
-"""Pseudo-haploid CUDA counting with the shared GPU runtime."""
+"""Compatibility entry point for tools.prescreen_cuda."""
 if __package__:
-    from .prescreen_gpu import CudaCounter
+    from ._compat import expose
 else:
-    from prescreen_gpu import CudaCounter
+    from _compat import expose
 
-__all__ = ["CudaCounter"]
+expose(__name__, "prescreen_cuda")

@@ -16,7 +16,7 @@ Before adding a feature, answer three questions in the change description.
 3. How does a small synthetic test demonstrate the behavior without a study
    checkout, archived results or a particular public panel?
 
-Apply this test to all three packages, experimental tools, examples, tests,
+Apply this test to all three packages, source tools, examples, tests,
 documentation and release checks. When a request combines a method and a
 study, contribute the reusable method and its independent test here. Keep
 the study design, data preparation, cohort selection, calibration, analysis,
@@ -59,6 +59,14 @@ Run from the repository root with Python 3.10+:
 python3 -B verify.py
 ```
 
+For changes across packages or to shared readers, run all four suites and
+the archived replays from the checkout with the numerical dependencies
+and compilers described below. Hardware checks still require explicit opt-in.
+
+```sh
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python3 -B verify.py --all
+```
+
 The [scope checks](tests/test_scope.py) reject additions and edits to
 `applications/` and new direct Python imports or literal paths into it.
 Reviewers check the scientific choices and whether a change belongs in a
@@ -84,7 +92,7 @@ OPENBLAS_NUM_THREADS=1 python3 -B -m unittest discover -s adaptive_kinship/tests
 The shared GPU sources in `adaptive_kinship/gpu*` include the kernel in
 `gpu_counts.hip`. For hardware checks, set `ADAPTIVE_TEST_CUDA=1` or
 `ADAPTIVE_TEST_ROCM=1` for the Adaptive Kinship suite, and
-`PRESCREEN_TEST_CUDA=1` or `PRESCREEN_TEST_ROCM=1` for the experimental
+`PRESCREEN_TEST_CUDA=1` or `PRESCREEN_TEST_ROCM=1` for the source tool
 suite. The two callers use different genotype encodings.
 
 Check the three distributions with `python3 -m pip install .`,
@@ -104,7 +112,11 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
     python3 -B examples/research_workflow.py work/trio
 ```
 
-When changing experimental helpers under [`tools/experimental/`](tools/experimental/README.md), run their unit test suite:
+For the [source tools](tools/README.md), keep the documented command
+paths, defaults and file formats covered by tests. Keep the scripts under
+`tools/experimental/` as compatibility entry points. Add reusable
+implementations under `tools/`. The release builder checks that the tools
+stay outside all wheels. Run the tool tests with
 
 ```sh
 OPENBLAS_NUM_THREADS=1 python3 -B -m unittest discover -s tools/experimental -v

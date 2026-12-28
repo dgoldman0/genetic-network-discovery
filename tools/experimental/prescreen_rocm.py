@@ -1,7 +1,7 @@
-"""Pseudo-haploid ROCM counting with the shared GPU runtime."""
+"""Compatibility entry point for tools.prescreen_rocm."""
 if __package__:
-    from .prescreen_gpu import RocmCounter
+    from ._compat import expose
 else:
-    from prescreen_gpu import RocmCounter
+    from _compat import expose
 
-__all__ = ["RocmCounter"]
+expose(__name__, "prescreen_rocm")

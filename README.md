@@ -38,7 +38,7 @@ directory for each run. Both commands leave the panel unchanged.
 
 ## Screen a large genotype panel
 
-Use the [experimental global prescreen](https://github.com/dgoldman0/genetic-network-discovery/blob/main/GUIDE.md#prescreen-a-large-archive)
+Use the [global prescreen](https://github.com/dgoldman0/genetic-network-discovery/blob/main/GUIDE.md#prescreen-a-large-archive)
 to check for duplicate profiles and rank leads across an archive. Use
 Adaptive Kinship to test whether a segment recurs and compare the pair
 with others from similar backgrounds.
@@ -80,7 +80,7 @@ python3 -B examples/research_workflow.py work/trio
   lists the wheels and source distributions.
 * [Scope](https://github.com/dgoldman0/genetic-network-discovery/blob/main/SCOPE.md)
   explains how the packages fit alongside read processing, imputation and
-  specialist kinship tools. The [experimental helpers](https://github.com/dgoldman0/genetic-network-discovery/blob/main/tools/experimental/README.md)
+  specialist kinship tools. The [source tools](https://github.com/dgoldman0/genetic-network-discovery/blob/main/tools/README.md)
   prepare public archives, select cohorts and screen large collections.
 * The [panel and measurement format](https://github.com/dgoldman0/genetic-network-discovery/blob/main/FORMAT.md)
   describes how to exchange reviewed evidence. The

@@ -16,7 +16,7 @@ sys.path.insert(0, str(HERE.parents[1]))
 from genetic_network.model import Panel
 import prescreen_global as pg
 import profile_scan as cli
-import stage2_validate
+from tools import stage2_validate
 from profile_inputs import read, unpack, verify
 from profile_validation import marker_projection
 from test_prescreen_global import _pack_dosages

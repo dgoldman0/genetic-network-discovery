@@ -12,6 +12,7 @@ class Guides(unittest.TestCase):
     def test_guide_targets_and_headings(self):
         homes = [ROOT/"README.md", ROOT/"adaptive_kinship/README.md", ROOT/"genetic_kinship/README.md"]
         pages = [*ROOT.glob("*.md"), *homes[1:], ROOT/"genetic_kinship/RECONSTRUCTION.md",
+                 *(ROOT/"tools").glob("*.md"), *(ROOT/"tools/experimental").glob("*.md"),
                  *(ROOT/"applications").rglob("*.md")]
         for page in pages:
             for url in re.findall(r"\]\(([^)]+)\)", page.read_text(encoding="utf8")):

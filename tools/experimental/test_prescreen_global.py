@@ -182,12 +182,13 @@ class PrescreenGlobalTests(unittest.TestCase):
             packed[2] = packed[2, ::-1]
             packed[3:] = 0xFF
             packed[:, -1] = (packed[:, -1] & 0xC0) | 0x15
-            np.savez(root / "panel.npz", genetic_id=ids, packed_mat=packed)
             for stride in (0, 251, 3):
                 keep = [i for i in range(1021) if not stride or i % stride]
                 (root / "markers.snp").write_text("".join(
                     f"s{i} {1 if not stride or i % stride else 23} 0 {i+1} A C\n"
                     for i in range(1021)), encoding="utf-8")
+                np.savez(root / "panel.npz", genetic_id=ids, packed_mat=packed,
+                         snp_sha256=pg.file_sha256(root / "markers.snp"))
                 for policy in ("pseudo-haploid", "missing"):
                     rng = np.random.default_rng(77)
                     expected = []
@@ -206,7 +207,8 @@ class PrescreenGlobalTests(unittest.TestCase):
             # markers and non-primary profiles, even on the fragmented map.
             raw = np.ones((5, 1024), dtype=np.uint8)
             raw[np.ix_([0, 2, 3, 4], keep)] = 2
-            np.savez(root / "panel.npz", genetic_id=ids, packed_mat=_pack_dosages(raw))
+            np.savez(root / "panel.npz", genetic_id=ids, packed_mat=_pack_dosages(raw),
+                     snp_sha256=pg.file_sha256(root / "markers.snp"))
             _, _, calls, _, n_het = pg.load_packed_bundle(root, het_policy="reject")
             self.assertEqual(n_het, 0)
             self.assertTrue((calls == 1).all())

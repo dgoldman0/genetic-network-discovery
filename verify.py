@@ -66,6 +66,8 @@ def verify(source=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, help="local Jewish population study repository")
+    parser.add_argument("--all", action="store_true",
+                        help="also run Kinship, Adaptive Kinship and source tool tests")
     args = parser.parse_args()
     result = unittest.TextTestRunner().run(unittest.defaultTestLoader.discover(str(Path(__file__).parent/"tests")))
     require(result.wasSuccessful(), "Failed controls")
@@ -75,3 +77,8 @@ if __name__ == "__main__":
     pilot = Path(__file__).resolve().parent/"applications/complex_kinship"
     for script in ("verify.py", "fifth_relative/verify.py"):
         subprocess.run([sys.executable, "-B", "-S", pilot/script], check=True)
+    if args.all:
+        for suite in ("genetic_kinship/tests", "adaptive_kinship/tests", "tools/experimental"):
+            print(f"Checking {suite}", flush=True)
+            subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", suite, "-v"],
+                           cwd=Path(__file__).resolve().parent, check=True)

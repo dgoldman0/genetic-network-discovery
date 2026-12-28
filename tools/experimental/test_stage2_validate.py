@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 from hashlib import sha256
 from pathlib import Path
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -17,7 +18,8 @@ for p in (str(TOOLS_DIR), str(REPO_ROOT)):
         sys.path.insert(0, p)
 
 import prescreen_global as pg
-import stage2_validate as s2
+import stage2_validate as legacy_stage2
+from tools import stage2_validate as s2
 from test_prescreen_global import _pack_dosages, _read_tsv
 
 
@@ -171,6 +173,8 @@ class Stage2ValidateTests(unittest.TestCase):
             unrel = summary["UNREL_A", "UNREL_B"]
 
             # Peer selection respects tv_only_guard=1 and excl.tsv, and picks same-population pop1 peers first
+            self.assertIn({"key": "peer_ratios", "value": "adjusted"},
+                          _read_tsv(out / "stage2_manifest.tsv"))
             peers = _read_tsv(out / "peers.tsv")
             rel_peers = [r["peer_id"] for r in peers if (r["a"], r["b"]) == ("REL_A", "REL_B")]
             self.assertEqual(len(rel_peers), 30)
@@ -192,6 +196,40 @@ class Stage2ValidateTests(unittest.TestCase):
             self.assertEqual(len(manual_rel), 1)
             self.assertEqual(int(manual_rel[0]["null_le_pair_all"]), 0)
             self.assertEqual(int(manual_rel[0]["null_n_all"]), 30 + 105)  # 2*15 ep + 15*14/2 pp = 135
+
+    def test_compact_embedding_requires_explicit_raw_peer_choice(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bundle = _write_ibd_bundle(root / "bundle")
+            pg.run(pg.PrescreenOptions(bundle=bundle, out=root / "fit", rank=3,
+                                       min_ov_all=1000, min_ov_tv=400))
+            compact = root / "compact.npz"
+            with np.load(root / "fit/embedding.npz", allow_pickle=False) as z:
+                np.savez(compact, **{k: z[k] for k in z.files if k != "r_all"})
+                np.savez(root / "short.npz", **{k: z[k] for k in z.files if k != "r_all"},
+                         r_all=z["r_all"][:-1])
+            args = ["--bundle", str(bundle), "--pair", "REL_A", "REL_B",
+                    "--peer-min-snps", "2000", "--peer-exclude-col", "tv_only_guard=1"]
+            with self.assertRaisesRegex(ValueError, "square r_all"):
+                s2.main([*args, "--embedding", str(root / "short.npz"), "--out", str(root / "bad")])
+            args += ["--embedding", str(compact)]
+            with self.assertRaisesRegex(ValueError, "--save-ratio-matrix"):
+                s2.main([*args, "--out", str(root / "bad")])
+            self.assertFalse((root / "bad").exists())
+            s2.main([*args, "--peer-ratios", "raw", "--out", str(root / "raw")])
+            self.assertIs(legacy_stage2.select_nearest_peers, s2.select_nearest_peers)
+            with self.assertWarnsRegex(RuntimeWarning, "Using raw mismatch ratios"):
+                legacy_stage2.main([*args, "--out", str(root / "imported")])
+            legacy = subprocess.run([sys.executable, "-B", TOOLS_DIR / "stage2_validate.py",
+                                     *args, "--out", str(root / "old")], check=True,
+                                    cwd=root, capture_output=True, text=True)
+            self.assertIn("Using raw mismatch ratios", legacy.stderr)
+            for name in ("peers.tsv", "validation_summary.tsv", "tracts.tsv"):
+                for folder in ("old", "imported"):
+                    self.assertEqual((root / folder / name).read_bytes(), (root / "raw" / name).read_bytes())
+            for folder in ("old", "raw"):
+                manifest = _read_tsv(root / folder / "stage2_manifest.tsv")
+                self.assertIn({"key": "peer_ratios", "value": "raw"}, manifest)
 
     def test_optional_pedigree_model_and_genetic_kinship_hooks(self):
         with TemporaryDirectory() as tmp:

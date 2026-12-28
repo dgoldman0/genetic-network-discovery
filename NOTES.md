@@ -5,7 +5,7 @@ Implemented capabilities are documented in their canonical guides
 ([`GUIDE.md`](GUIDE.md), [`FORMAT.md`](FORMAT.md),
 [`LINEAGE_SEARCH.md`](LINEAGE_SEARCH.md),
 [`genetic_kinship/README.md`](genetic_kinship/README.md), and
-[`tools/experimental/README.md`](tools/experimental/README.md)).
+[`tools/README.md`](tools/README.md)).
 
 ## Adaptive Kinship minimum tract and stability window (`12 cM` coupling)
 
@@ -88,7 +88,7 @@ which extra edges represent relatives.
 
 ## Archive-wide screening, cache reuse, and optional GPU/NPU acceleration
 
-The experimental [global prescreen](tools/experimental/prescreen_benchmark/batching.md)
+The [global prescreen](tools/experimental/prescreen_benchmark/batching.md)
 supports AMD and NVIDIA GPU counting with a configurable memory budget.
 On the public 41-panel benchmark, faster decoding shortened the ordinary
 Radeon screen from 312.47 to 217.99 seconds for 93,920,365 pairs. Both

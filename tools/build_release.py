@@ -53,6 +53,8 @@ def build(source, packages, epoch):
         normalized_sdist(path, epoch)
     for path in packages.glob("*.whl"):
         with ZipFile(path) as wheel:
+            if any("tools" in Path(name).parts for name in wheel.namelist()):
+                raise ValueError(f"Source-only tools in {path.name}")
             meta, = (p for p in wheel.namelist() if p.endswith(".dist-info/METADATA"))
             info = BytesParser().parsebytes(wheel.read(meta))
             versions[info["Name"]] = info["Version"]

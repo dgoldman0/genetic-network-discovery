@@ -14,6 +14,19 @@ available for reproducibility until migration. New studies and follow-ups
 belong in their own repositories. The [contribution guide](CONTRIBUTING.md#what-belongs-in-the-toolkit)
 explains how to separate a reusable feature from the study that prompted it.
 
+## Supported commands and experimental methods
+
+The [source tools](tools/README.md) support panel preparation, cohort
+selection, screening and review from a checkout. The three installed
+packages remain independent. Support covers documented inputs, commands,
+outputs and regression tests. Review commands report measurements and
+competing explanations. The study establishes whether those measurements
+support a relationship.
+
+The backward snowballing protocol, local phase inference and parental
+reconstruction remain experimental. They require separate controls and
+never determine the automatic search order.
+
 ## What each package owns
 
 | Package | Responsibility | Primary inputs and outputs |
@@ -31,7 +44,7 @@ calibration and interpretation.
 
 For the shared historical panel, [Genetic Networks](https://github.com/dgoldman0/genetic-networks/blob/main/GENOTYPES.md)
 maintains the merged genotype bundle and its compatibility with specific
-registry releases. The toolkit supplies the [packing and merging utilities](tools/experimental/README.md)
+registry releases. The toolkit supplies the [packing and merging utilities](tools/README.md)
 and checks the panel that the caller supplies. Studies retain their
 original inputs and choose the sample for each analysis.
 

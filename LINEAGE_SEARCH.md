@@ -239,7 +239,7 @@ deduplicated direct `observation`, `tree`, and `hold` records into a
 standalone `lineages.jsonl`, and rebind any `projection.jsonl` to the new
 release and reconciled `observations_sha256` while dropping empty
 projection trees and pruning unused entries from `origins`. The
-experimental [`tools/experimental/select_cohort.py`](tools/experimental/README.md)
+[`tools.select_cohort`](tools/README.md)
 helper automates these steps for both packed genotype bundles and
 `schema: 1` graphs.
 
