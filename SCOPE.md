@@ -29,6 +29,12 @@ controls. Genetic Kinship fits local haplotype mixtures and predicts
 withheld observations. Each study owns its sampling rules, pattern graph,
 calibration and interpretation.
 
+For the shared historical panel, [Genetic Networks](https://github.com/dgoldman0/genetic-networks/blob/main/GENOTYPES.md)
+maintains the merged genotype bundle and its compatibility with specific
+registry releases. The toolkit supplies the [packing and merging utilities](tools/experimental/README.md)
+and checks the panel that the caller supplies. Studies retain their
+original inputs and choose the sample for each analysis.
+
 ## How the toolkit pairs with specialist tools
 
 The toolkit is designed to sit beside established paleogenomic software as a
