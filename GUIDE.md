@@ -391,6 +391,11 @@ keep the evidence bound to the correct panel digest.
 
 ## Compare family histories and chromosome copies
 
+Before selecting people across panels, [check the registry's identity decisions](IDENTITY.md).
+The check keeps repeated assays together across evaluation splits and
+removes both endpoints of an identity hold from automatic searches and
+frequency references.
+
 Genetic Kinship needs [ordered marker observations](genetic_kinship/README.md#prepare-observations).
 Pair scores and interval coordinates alone cannot reconstruct them.
 
@@ -409,6 +414,12 @@ For a supplied window, the experimental [local phase review](genetic_kinship/REA
 uses a NumPy-only Python API to compare a sharing boundary with a phase
 switch. Its [model specification](genetic_kinship/PHASE_REVIEW_PLAN.md)
 describes the assumptions and when to withhold an assignment.
+
+Where a parent has gaps, the experimental [parental reconstruction interface](genetic_kinship/RECONSTRUCTION.md)
+uses two contributors and the child's flanking observations to predict
+the child's recorded allele. The [synthetic example](examples/reconstruct_parent.py)
+shows how to hold the prediction targets fixed while varying which
+markers inform the fit.
 
 ### Check what another relative adds
 

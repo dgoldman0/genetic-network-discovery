@@ -1,9 +1,20 @@
-# Genetic Network Discovery 0.8.3, Genetic Kinship 0.2.3 and Adaptive Kinship 0.4.0
+# Genetic Network Discovery 0.8.4, Genetic Kinship 0.2.4 and Adaptive Kinship 0.4.0
 
 Discovery can [annotate and filter pedigree paths](PEDIGREES.md#compare-validation-thresholds)
 using a separate file of pair reviews. The search applies the threshold
 before finding routes and keeps previously observed comparisons out of
 the candidate list. Without the file, the commands and exports are unchanged.
+
+For studies that count people across panels, Discovery can now check the
+registry's identity decisions before a search. Its Python interface counts
+each representative once and withholds both members of an unresolved pair
+from paths, family roles and frequency references.
+
+Genetic Kinship adds an experimental Python interface for reconstructing
+a parent's two chromosome copies. It keeps the original common-marker
+model as the default. A study can use rarer markers to infer sharing,
+predict additional observations or do both. The synthetic example in
+`source/examples/reconstruct_parent.py` runs with NumPy alone.
 
 Adaptive Kinship fits the global population background in smaller working
 arrays and uses a checked iterative eigensolver for large tree splits.
@@ -35,8 +46,8 @@ local wheels in a new environment.
 sha256sum -c SHA256SUMS
 python3 -m venv .venv
 . .venv/bin/activate
-python3 -m pip install packages/genetic_network_discovery-0.8.3-py3-none-any.whl \
-    packages/genetic_kinship-0.2.3-py3-none-any.whl \
+python3 -m pip install packages/genetic_network_discovery-0.8.4-py3-none-any.whl \
+    packages/genetic_kinship-0.2.4-py3-none-any.whl \
     packages/adaptive_kinship-0.4.0-py3-none-any.whl
 python3 -m pip check
 genetic-network --version
@@ -56,7 +67,7 @@ installation environment supplies the third-party binaries.
 
 For a source checkout, run `python3 -m pip install . ./genetic_kinship ./adaptive_kinship`
 at the repository root. The `network` and `kinship` extras select
-versions with the junction inventory and breakpoint review. The numerical
+versions with registry checks and parental reconstruction. The numerical
 array interfaces still work without Discovery.
 
 ## Review two first-degree pairs

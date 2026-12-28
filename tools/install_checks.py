@@ -61,6 +61,9 @@ def check_installs(source, packages, versions, wheelhouse):
                         f"assert find_spec('{module}') is None")
             if adaptive not in installed:
                 run(python, "-I", "-c", "from importlib.util import find_spec; assert find_spec('scipy') is None")
+            if mode in ("discovery", "both"):
+                shutil.copytree(source/"tests", work/"tests")
+                run(python, "-B", "-m", "unittest", "tests.test_identity")
             if mode == "discovery":
                 run(python, "-I", "-c", "from importlib.util import find_spec; assert find_spec('numpy') is None")
                 panel = source/"applications/jewish/update/outputs/panel.jsonl"
@@ -85,6 +88,7 @@ def check_installs(source, packages, versions, wheelhouse):
             if mode in ("kinship","both"):
                 shutil.copytree(source/"genetic_kinship/tests", work/"checks")
                 run(python, "-I", "-B", "-m", "unittest", "discover", "-s", "checks")
+                run(python, "-IB", source/"examples/reconstruct_parent.py")
             if mode in ("network-extra", "all"):
                 run(python, "-I", "-c", "from genetic_kinship.network import run")
                 run(python, "-IB", source/"examples/locus_review.py", "locus-demo")

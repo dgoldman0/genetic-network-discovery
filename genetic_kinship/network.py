@@ -14,6 +14,31 @@ from .inference import winners
 from .review import review
 
 
+def screened_reference_counts(registry, profiles, dosages, *, roles, excluded=()):
+    """Count independent outside profiles and return the roster decisions alongside the counts."""
+    import numpy as np
+    from genetic_network.identity import Registry
+    from .reference import reference_counts
+
+    if not isinstance(registry, Registry):
+        raise ValueError("Supply a reviewed registry")
+    selection = registry.screen(profiles, roles=roles, excluded=excluded)
+    data = np.asarray(dosages)
+    if data.ndim != 2 or len(data) != len(selection.profiles):
+        raise ValueError("Expected one dosage row per profile")
+    # Repeated appearances of one observation are harmless. Different
+    # calls for the same registered assay require source review.
+    keep = selection.indices
+    if "repeat" in selection.reasons:
+        first = {selection.profiles[i]: i for i in keep}
+        for i, reason in enumerate(selection.reasons):
+            if reason == "repeat" and not np.array_equal(data[i], data[first[selection.profiles[i]]]):
+                raise ValueError("Conflicting observations for a repeated assay")
+    if len(keep) != len(data):
+        data = data[list(keep)]
+    return reference_counts(data), selection
+
+
 def _inventory(folder, panel, records):
     try:
         from genetic_network.loci import digest

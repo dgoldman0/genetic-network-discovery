@@ -17,8 +17,10 @@ MODEL = "model degree_ab degree_bc degree_ac dates roles sex feasible".split()
 
 class Layer:
     """A panel-bound, non-transitive index. Predictions are never inputs."""
-    def __init__(self, panel, records=(), state=None, hide=(), *, validation=None, min_validation=None):
+    def __init__(self, panel, records=(), state=None, hide=(), *, validation=None, min_validation=None,
+                 exclude_held=False):
         self.panel = panel
+        require(type(exclude_held) is bool, "Expected a boolean identity policy")
         require(min_validation is None or (validation is not None and min_validation in TIERS),
                 "Supply a validation file and a known minimum tier")
         self.people = set(panel.people) - panel.reserved
@@ -52,6 +54,7 @@ class Layer:
                     and 0 <= number(r["detection"]) <= 1), "Invalid detection probability")
             label(r["copy"])
             self.evidence[a,b] = r
+        self.holds = frozenset(k for k, r in self.evidence.items() if r["evidence"] == "hold")
         _, decisions = snapshot(state, panel)
         for link in [*panel.links, *(e for d in decisions.values() for e in d.links)]:
             k = pair(link.a, link.b)
@@ -65,6 +68,20 @@ class Layer:
             if not self.held(k):
                 self.evidence.pop(k, None)
                 self.links.pop(k, None)
+        # Validate the complete release first. A person under review can
+        # otherwise contribute through any number of unheld neighbors.
+        if exclude_held:
+            blocked = {x for k in self.holds for x in k}
+            self.people.difference_update(blocked)
+            for x in blocked:
+                self.births.pop(x, None)
+            tables = [self.evidence, self.links]
+            if self.validation is not None:
+                tables.extend((self.validation.pairs, self.validation.priors))
+            for table in tables:
+                for k in list(table):
+                    if not blocked.isdisjoint(k):
+                        del table[k]
         # Thresholds remove routes, never observations. Only deliberate masking
         # makes a previously observed endpoint comparison open for recovery.
         self.observed = self.evidence.keys() | self.links.keys()
@@ -79,14 +96,14 @@ class Layer:
         return pair(a,b)
 
     def held(self, k):
-        return self.evidence.get(k, {}).get("evidence") == "hold"
+        return k in self.holds
 
     def kind(self, k):
         return "measured" if k in self.links else self.evidence.get(k, {}).get("evidence", "missing")
 
     def candidate(self, a, b, c):
         ab, bc = pair(a,b), pair(b,c)
-        if any(self.held(k) for k in (ab,bc,pair(a,c))):
+        if not {a,b,c} <= self.people or any(self.held(k) for k in (ab,bc,pair(a,c))):
             return None
         overlaps = []
         for x, y in product(self.links.get(ab, ()), self.links.get(bc, ())):

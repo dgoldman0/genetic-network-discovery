@@ -23,7 +23,7 @@ a result when the two pairwise comparisons leave several histories tied.
 ## Installation
 
 Use Python 3.10 or later on Linux with NumPy and `g++` (C++17). The
-installer includes the C++ sources. Each fit compiles the required forward
+installer includes the C++ sources. Pedigree fits compile the required forward
 calculation in temporary storage. From the repository root, install the
 numerical package alone with
 
@@ -181,6 +181,16 @@ observed profiles carry only the first allele. `counts.smoothed` adds
 half a draw to each allele, so use `counts.minor` to check whether the
 rarer allele was observed at all. Keep these fractional counts separate
 from the integer inputs to the pedigree commands.
+
+### Reconstruct a parent's two copies
+
+The experimental [parental reconstruction interface](https://github.com/dgoldman0/genetic-network-discovery/blob/main/genetic_kinship/RECONSTRUCTION.md)
+uses these counts, the parent and two contributors to predict an allele
+where the parent has a gap. A child's calls on either side help estimate
+which copy the child inherited. The default retains the pilot's frequency
+filter. The optional model uses the uncertainty in each reference count to
+make predictions at rarer markers. This NumPy interface requires no
+compiler or network panel.
 
 ## Read the results
 

@@ -6,6 +6,11 @@ For a complete [research workflow](RESEARCH_WORKFLOW.md), follow two
 reviewed screening results through this search and into a joint DNA
 comparison of the same three people.
 
+The [registry reader](IDENTITY.md) supports a stricter policy for studies
+that need independent contributors. It removes both people in each identity
+hold from all paths before searching. The commands below retain the
+pair-level policy.
+
 ## Example
 
 With the Pacific panel in the working directory, these searches hide the recorded outer comparison. The first lists possible pairs through the man in the middle. The second ranks every potential intermediary. The third compares family configurations for the three people in that order. Each export requires a new directory.

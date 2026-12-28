@@ -67,6 +67,16 @@ comparisons (0.035%). These comparisons reuse profiles and condition on
 agreement. Genuine variation also contributes to disagreement, so this
 rate cannot replace the assumed observation error.
 
+## Which inputs apply to a new comparison?
+
+The census above reproduces the original reference pools. A later
+[Atlas identity audit](https://github.com/dgoldman0/genetic-pattern-atlas/blob/12576c797810df9a398e26dd48ea021ba090fddf/reconstruction/IDENTITY.md)
+found two people under review in the Carpathian migration pool.
+Excluding them reduces that pool from 977 to 975 people. The effect
+on the 66-child coverage estimate remains untested. For a new comparison,
+[screen the registry](../../IDENTITY.md) before counting reference calls
+and use the same screened pool for the [pilot and extended models](../../genetic_kinship/RECONSTRUCTION.md).
+
 ## Reproduce the census
 
 The [program](census.py) uses the Genetic Kinship

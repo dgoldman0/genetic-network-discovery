@@ -13,7 +13,7 @@ thresholds, proposals and the measurement register unchanged.
 
 ## Try the two analyses
 
-Install Discovery 0.8.2 or later and Genetic Kinship 0.2.3 from the source root.
+Install Discovery 0.8.2 or later and Genetic Kinship 0.2.3 or later from the source root.
 The example creates four synthetic people and their observed alleles.
 It runs both commands and checks the output.
 
