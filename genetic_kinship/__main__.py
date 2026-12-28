@@ -77,7 +77,7 @@ def standalone(args, data, meta, start):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="genetic-kinship", description=__doc__)
-    parser.add_argument("--version", action="version", version="genetic-kinship 0.2.4")
+    parser.add_argument("--version", action="version", version="genetic-kinship 0.2.5")
     modes = parser.add_subparsers(dest="mode", required=True)
     path = modes.add_parser("path", help="Fit an assumed parent-child path without a network")
     network = modes.add_parser("network", help="Check a Discovery panel and fit a trio or reviewed path")

@@ -1,4 +1,13 @@
-# Genetic Network Discovery 0.8.4, Genetic Kinship 0.2.4 and Adaptive Kinship 0.4.0
+# Genetic Network Discovery 0.8.5, Genetic Kinship 0.2.5 and Adaptive Kinship 0.4.1
+
+The toolkit now exposes the local prediction methods used in Genetic
+Pattern Atlas. Discovery checks which measured links have a corresponding
+regional screen. Genetic Kinship fits experimental haplotype mixtures
+and predicts target alleles one block at a time. Adaptive Kinship provides
+random access to packed markers, chromosome-specific ancestry controls
+and ridge logistic regression. See `source/INTERVALS.md` in the archive.
+The command defaults and network format are unchanged. The new Adaptive
+Kinship implementation digest requires fresh background checkpoints.
 
 Discovery can [annotate and filter pedigree paths](PEDIGREES.md#compare-validation-thresholds)
 using a separate file of pair reviews. The search applies the threshold
@@ -46,9 +55,9 @@ local wheels in a new environment.
 sha256sum -c SHA256SUMS
 python3 -m venv .venv
 . .venv/bin/activate
-python3 -m pip install packages/genetic_network_discovery-0.8.4-py3-none-any.whl \
-    packages/genetic_kinship-0.2.4-py3-none-any.whl \
-    packages/adaptive_kinship-0.4.0-py3-none-any.whl
+python3 -m pip install packages/genetic_network_discovery-0.8.5-py3-none-any.whl \
+    packages/genetic_kinship-0.2.5-py3-none-any.whl \
+    packages/adaptive_kinship-0.4.1-py3-none-any.whl
 python3 -m pip check
 genetic-network --version
 genetic-network-pedigrees --version

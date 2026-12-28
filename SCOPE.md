@@ -15,6 +15,13 @@ tools upstream and downstream.
 | [`Genetic Network Discovery`](GUIDE.md) | Reads and checks canonical `schema: 1` JSONL networks; runs read-only dated expansion, single-hop placement, matched-reassignment null calibration, shared-locus and partner-switch indexing, branch-aware Y/mtDNA search, and SQLite survey tracking | Portable `panel.jsonl`, optional pedigree evidence, and lineage files → deterministic TSV reports and queued nominations |
 | [`Genetic Kinship`](genetic_kinship/README.md) | Scores competing three-to-six-person inheritance histories (including 152 unordered trio topologies and custom pedigrees), compares two-to-four-person local chromosome copies, and audits partner-switch windows | Ordered single-allele marker observations (plus optional Discovery panel checks) → joint log-likelihood ratios, leave-one-chromosome-out checks, and review tables |
 
+For [interval-based prediction](INTERVALS.md), Discovery checks identity,
+map ownership and the correspondence between measurements and screening
+candidates. Adaptive Kinship provides packed panel access and ancestry
+controls. Genetic Kinship fits local haplotype mixtures and predicts
+withheld observations. Each study owns its sampling rules, pattern graph,
+calibration and interpretation.
+
 ## How the toolkit pairs with specialist tools
 
 The toolkit is designed to sit beside established paleogenomic software as a

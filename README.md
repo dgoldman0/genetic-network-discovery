@@ -12,6 +12,7 @@ check which relatives fit the dates and choose pairs for further measurement.
 | Aligned query profiles and a prepared historical reference | [Experimental profile scan](https://github.com/dgoldman0/genetic-network-discovery/blob/main/GUIDE.md#scan-one-profile-or-a-group) | Which historical people match each profile, where the matches overlap and which measured links continue those intervals |
 | A roster, packed genotypes and a genetic map | [Adaptive Kinship](https://github.com/dgoldman0/genetic-network-discovery/blob/main/adaptive_kinship/README.md) | Which pairs share more than expected for their background and whether the same interval recurs when marker selection changes |
 | Ordered marker observations for a group of people | [Genetic Kinship](https://github.com/dgoldman0/genetic-network-discovery/blob/main/genetic_kinship/README.md) | Which family histories or assignments of chromosome copies best explain the observations together |
+| A registry release and aligned public marker calls | [Local haplotype prediction](https://github.com/dgoldman0/genetic-network-discovery/blob/main/INTERVALS.md) | How to distinguish selected windows from regional candidates and compare predictions with a target block withheld |
 
 Each package runs independently. The kinship tools can use pseudo-haploid
 data, where only one allele is observed at each site, without phasing or

@@ -57,6 +57,8 @@ class Registry:
                 "Missing or incomplete pair reviews")
         layer = Layer(panel, records, validation=path, exclude_held=True)
         require(layer.validation.digest == source.pins[reviews]["sha256"], "Pair review digest mismatch")
+        self._source = source
+        self.maps = MappingProxyType(dict(graph[0].get("maps", {})))
         self.collection = collection
         self.release = panel.digest
         self.layer = layer
@@ -65,6 +67,10 @@ class Registry:
         self.held = frozenset(x for pair in layer.holds for x in pair)
         self._reserved = frozenset(panel.reserved)
         self._people = frozenset(masters.values())
+
+    def read_file(self, name):
+        """Read a companion file only after checking its pinned size and digest."""
+        return self._source.read(name)
 
     def _reason(self, genetic, master):
         if genetic in self.dropped:

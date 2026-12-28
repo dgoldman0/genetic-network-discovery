@@ -63,7 +63,7 @@ def check_installs(source, packages, versions, wheelhouse):
                 run(python, "-I", "-c", "from importlib.util import find_spec; assert find_spec('scipy') is None")
             if mode in ("discovery", "both"):
                 shutil.copytree(source/"tests", work/"tests")
-                run(python, "-B", "-m", "unittest", "tests.test_identity")
+                run(python, "-B", "-m", "unittest", "tests.test_identity", "tests.test_intervals")
             if mode == "discovery":
                 run(python, "-I", "-c", "from importlib.util import find_spec; assert find_spec('numpy') is None")
                 panel = source/"applications/jewish/update/outputs/panel.jsonl"
