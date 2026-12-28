@@ -2,10 +2,34 @@
 
 Maintenance is best-effort. Independent forks and adaptations are welcome under the [MIT License](LICENSE).
 
+## What belongs in the toolkit
+
+Before adding a feature, answer three questions in the change description.
+
+1. What operation could another researcher use with independent inputs?
+   Describe the inputs and outputs without relying on a particular cohort,
+   repository layout or published result.
+2. Which decisions belong to the study? Let callers supply those choices.
+   For example, the toolkit can rank candidates by available peer counts.
+   A minimum chosen after inspecting one cohort belongs in that study's
+   configuration. A new shared default needs a reason that applies across studies.
+3. How does a small synthetic test demonstrate the behavior without a study
+   checkout, archived results or a particular public panel?
+
+Apply this test to all three packages, experimental tools, examples, tests,
+documentation and release checks. When a request combines a method and a
+study, contribute the reusable method and its independent test here. Keep
+the study design, data preparation, cohort selection, calibration, analysis,
+results and historical replays in the study repository. This division also
+applies to research on simulated families.
+
+`applications/` is a frozen archive pending migration. Preserve existing
+replays and their pinned inputs. Add no projects, follow-ups or new
+dependencies on the archive anywhere in this repository.
+
 ## Scope and Architecture
 
 - **Stdlib-only core (`genetic_network/`):** Keep the core package domain-agnostic and free of third-party runtime dependencies (`Python >= 3.10`, standard library only, matching [`pyproject.toml`](pyproject.toml)).
-- **Separate domain applications:** Keep study-specific panels, provenance tables, and replay fixtures under `applications/<name>/` rather than hardcoding study identifiers, thresholds, or datasets into `genetic_network/`.
 - **Public data only:** Include only strictly public datasets cited by accession/DOI with SHA-256 provenance. Never commit personal or private genomes, local SQLite work registers (`work/`), or host-specific file paths.
 
 The separately installable [Genetic Kinship](genetic_kinship/README.md)
@@ -34,6 +58,11 @@ Run from the repository root with Python 3.10+:
 ```sh
 python3 -B verify.py
 ```
+
+The [scope checks](tests/test_scope.py) reject additions and edits to
+`applications/` and new direct Python imports or literal paths into it.
+Reviewers check the scientific choices and whether a change belongs in a
+study even when it has no dependency on the archive.
 
 For Kinship changes also run the numerical and interface tests with NumPy,
 g++ and both packages available from the checkout.
@@ -81,7 +110,8 @@ When changing experimental helpers under [`tools/experimental/`](tools/experimen
 OPENBLAS_NUM_THREADS=1 python3 -B -m unittest discover -s tools/experimental -v
 ```
 
-When changing imported application tables, also run the source-rebuilding check against the pinned study repository:
+To reproduce the archived public panel from its pinned study revision, run
+the optional source check.
 
 ```sh
 python3 -B verify.py --source /path/to/source-study

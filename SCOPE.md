@@ -7,6 +7,13 @@ inheritance checks on sparse single-allele markers. Each package owns a
 focused stage and connects through versioned files with external specialist
 tools upstream and downstream.
 
+The toolkit supplies reusable methods, file formats, worked examples and
+independent tests. Research projects own the workflows and evidence for
+their particular questions. The studies already in `applications/` remain
+available for reproducibility until migration. New studies and follow-ups
+belong in their own repositories. The [contribution guide](CONTRIBUTING.md#what-belongs-in-the-toolkit)
+explains how to separate a reusable feature from the study that prompted it.
+
 ## What each package owns
 
 | Package | Responsibility | Primary inputs and outputs |
