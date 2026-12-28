@@ -1,0 +1,5 @@
+cohort	profiles	sites	markers	low_count	common	one_to_five	below_one	uniform	holdouts	disagreements	site_markers	within	between	contrast
+carpathian_migration	977	200	6082	0	2467	760	797	2058	1166439	407.0	6082	0.132454104	0.135599649	0.023197289
+central_europe_neolithic_ca	685	154	138	0	48	12	8	70	23330	7.0	138	0.114737120	0.116173278	0.012362206
+central_europe_steppe_ba	697	169	405	0	174	39	30	162	44463	19.0	405	0.133652519	0.137444733	0.027590829
+oceania_isea	168	44	109	0	65	8	1	35	2819	4.0	109	0.196480716	0.208596632	0.058082988

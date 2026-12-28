@@ -156,6 +156,32 @@ spaced inputs to recover omitted sites. For compatibility the network
 command warns on a missing stage and records it as `unspecified`. Neither
 command can restore observations absent from the supplied file.
 
+### Check reference coverage before selecting markers
+
+The experimental [reference census](https://github.com/dgoldman0/genetic-network-discovery/blob/main/applications/atlas/README.md)
+asks how often a frequency cutoff removes a marker where the reference
+sample contains both alleles. To check another reference sample, first
+exclude the families under study. Supply one row per outside profile and
+one column per marker. **This helper takes dosages** of 0, 1 or 2 copies
+of the first allele, with 3 for missing. The `calls` array above uses a
+different encoding and orientation.
+
+```python
+from genetic_kinship.reference import reference_counts
+
+counts = reference_counts([[0, 3], [1, 2], [0, 2]])
+assert counts.observed.tolist() == [3, 2]
+assert counts.first.tolist() == [0.5, 2.0]
+assert counts.minor_profiles.tolist() == [1, 0]
+```
+
+Each observed profile contributes one draw. At the first marker, one
+heterozygote contributes half a draw to each allele. At the second, both
+observed profiles carry only the first allele. `counts.smoothed` adds
+half a draw to each allele, so use `counts.minor` to check whether the
+rarer allele was observed at all. Keep these fractional counts separate
+from the integer inputs to the pedigree commands.
+
 ## Read the results
 
 * `summary.tsv` binds the input file digest to the target and the mode.

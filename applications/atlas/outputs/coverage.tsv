@@ -1,0 +1,7 @@
+rule	central	eligible_central	children	additional	outside	groups	new_groups	additional_in_old_groups
+pilot	3439	3065	49	0	8	11	0	0
+add_one_to_five	4454	4171	58	9	9	12	1	8
+add_repeated	4941	4706	62	13	9	13	2	11
+add_all_variable	5508	5323	66	17	10	14	3	14
+ceiling	8469	8380	75	26	11	17	6	19
+add_in_range	4104	3849	58	9	9	12	1	8
