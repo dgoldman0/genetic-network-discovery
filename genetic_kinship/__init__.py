@@ -1,6 +1,8 @@
 """Single-allele pedigree inference, independent of network search."""
 from tempfile import TemporaryDirectory
 
+__version__ = "0.2.6"
+
 
 def fit_trio(data, models=None):
     """Return score rows and marker selection for three people.

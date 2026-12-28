@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from . import fit_path
+from . import __version__, fit_path
 from .markers import FIELDS
 
 
@@ -77,7 +77,7 @@ def standalone(args, data, meta, start):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="genetic-kinship", description=__doc__)
-    parser.add_argument("--version", action="version", version="genetic-kinship 0.2.5")
+    parser.add_argument("--version", action="version", version=f"genetic-kinship {__version__}")
     modes = parser.add_subparsers(dest="mode", required=True)
     path = modes.add_parser("path", help="Fit an assumed parent-child path without a network")
     network = modes.add_parser("network", help="Check a Discovery panel and fit a trio or reviewed path")

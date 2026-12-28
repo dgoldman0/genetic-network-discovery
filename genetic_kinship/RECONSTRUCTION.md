@@ -13,8 +13,8 @@ model predict additional observations where the pilot lacked coverage?
 
 ## Prepare the observations
 
-Use Genetic Kinship 0.2.5 with NumPy. For a registry study, first
-[check identities](../IDENTITY.md) with Discovery 0.8.5. Keep the child,
+Use Genetic Kinship 0.2.6 with NumPy. For a registry study, first
+[check identities](../IDENTITY.md) with Discovery 0.9.0. Keep the child,
 parent, both contributors and the study's excluded relatives out of the
 reference pool. Record the source collection, roster, exclusions, marker
 order and map. The numerical interface cannot check identities in

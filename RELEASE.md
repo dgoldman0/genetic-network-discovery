@@ -1,45 +1,23 @@
-# Genetic Network Discovery 0.8.5, Genetic Kinship 0.2.5 and Adaptive Kinship 0.4.1
+# Genetic Network Discovery 0.9.0, Genetic Kinship 0.2.6 and Adaptive Kinship 0.5.0
 
-The toolkit now exposes the local prediction methods used in Genetic
-Pattern Atlas. Discovery checks which measured links have a corresponding
-regional screen. Genetic Kinship fits experimental haplotype mixtures
-and predicts target alleles one block at a time. Adaptive Kinship provides
-random access to packed markers, chromosome-specific ancestry controls
-and ridge logistic regression. See `source/INTERVALS.md` in the archive.
-The command defaults and network format are unchanged. The new Adaptive
-Kinship implementation digest requires fresh background checkpoints.
+The source tools in `source/tools/README.md` now share readers for packed
+panels and marker maps. Run them as modules from the extracted `source/`
+directory. Existing script paths remain available. Keep a pinned checkout
+for studies that verify script hashes. Packed bundles used by the tools
+must carry the marker digest and match the entire roster.
 
-Discovery can [annotate and filter pedigree paths](PEDIGREES.md#compare-validation-thresholds)
-using a separate file of pair reviews. The search applies the threshold
-before finding routes and keeps previously observed comparisons out of
-the candidate list. Without the file, the commands and exports are unchanged.
+For pair validation, save ancestry-adjusted peer ratios during prescreening
+with `--save-ratio-matrix`. The new module command requires an explicit
+`--peer-ratios raw` to use a sampled panel median. The original script
+warns if it falls back to that calculation. The validation manifest
+identifies the method used.
 
-For studies that count people across panels, Discovery can now check the
-registry's identity decisions before a search. Its Python interface counts
-each representative once and withholds both members of an unresolved pair
-from paths, family roles and frequency references.
-
-Genetic Kinship adds an experimental Python interface for reconstructing
-a parent's two chromosome copies. It keeps the original common-marker
-model as the default. A study can use rarer markers to infer sharing,
-predict additional observations or do both. The synthetic example in
-`source/examples/reconstruct_parent.py` runs with NumPy alone.
-
-Adaptive Kinship fits the global population background in smaller working
-arrays and uses a checked iterative eigensolver for large tree splits.
-All four commands can reuse a global fit with `--fit-cache` on an unchanged
-panel. First-degree review ranks peers for the nominated people while
-retaining the full donor pool. Existing moments files remain compatible.
-Use a fresh fit cache and background checkpoints with this implementation.
-
-The CPU remains the default for counting. NVIDIA CUDA and AMD ROCm
-are optional. Regional screens process pairs in batches and retain
-window corrections for segment review. The experimental first-degree
-report compares full siblings with a parent and child under different
-marker selections, error assumptions and externally supplied runs of
-homozygosity. The screening thresholds and family masking rules are
-unchanged. The global fit can differ in floating-point arithmetic from
-earlier direct solves. Replay requires the original implementation.
+Discovery adds `--peer-threshold` to `expand` and `place`. The default
+keeps the existing queue order. Adaptive Kinship supports first-degree
+review for nominated pairs. Its older three-file input warns when the
+archive lacks a marker digest. Genetic Kinship uses the same calculation
+for both sensitivity sweeps in its experimental phase review. Rebuild
+Adaptive Kinship checkpoints and profile validation fits after upgrading.
 
 ## Install the toolkit
 
@@ -55,9 +33,9 @@ local wheels in a new environment.
 sha256sum -c SHA256SUMS
 python3 -m venv .venv
 . .venv/bin/activate
-python3 -m pip install packages/genetic_network_discovery-0.8.5-py3-none-any.whl \
-    packages/genetic_kinship-0.2.5-py3-none-any.whl \
-    packages/adaptive_kinship-0.4.1-py3-none-any.whl
+python3 -m pip install packages/genetic_network_discovery-0.9.0-py3-none-any.whl \
+    packages/genetic_kinship-0.2.6-py3-none-any.whl \
+    packages/adaptive_kinship-0.5.0-py3-none-any.whl
 python3 -m pip check
 genetic-network --version
 genetic-network-pedigrees --version
@@ -122,7 +100,7 @@ experimental four- and five-person simulations under
 ## Compatibility and evidence
 
 The panel schema stays at 1. Panel digests, existing register bindings,
-measurement exchange, thresholds and placement priorities remain unchanged.
+measurement exchange, default thresholds and placement priorities remain unchanged.
 A register continues to belong to one panel digest. Keep the same panel
 when resuming pending work. Installing or running Kinship cannot add a link
 or issue a network request.
@@ -148,6 +126,6 @@ the matching repository snapshot with documentation, tests, synthetic
 examples and public replay files. The source distribution of each
 installable package is smaller than the full repository snapshot.
 From `source/`, run `python3 -B verify.py` for the archived searches and
-pedigree studies. See `CONTRIBUTING.md` for the numerical and installation
+pedigree studies. Add `--all` for the numerical and source tool suites. See `CONTRIBUTING.md` for the numerical and installation
 checks. The code is MIT licensed. Public datasets retain their upstream
 terms and citation requirements.
