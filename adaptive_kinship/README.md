@@ -172,7 +172,7 @@ use the separate Genetic Kinship package.
 
 ## Compare full siblings with a parent and child
 
-Use the experimental `first-degree` command when independent evidence
+Use the `first-degree` review command when independent evidence
 already supports a first-degree relationship. The two histories predict
 the same average mismatch rate. They differ in where the mismatches fall.
 A parent and child share one copy throughout each autosome. Full siblings

@@ -154,7 +154,8 @@ class Input(unittest.TestCase):
                                    for c in range(1, 23)))
             packed = np.tile(np.array([0, 170, 85], np.uint8).repeat(4)[:, None], (1, 11))
             np.savez(archive, genetic_id=ids, packed_mat=packed)
-            p = load_panel(roster, archive, snp)
+            with self.assertWarnsRegex(RuntimeWarning, "lacks snp_sha256"):
+                p = load_panel(roster, archive, snp)
             self.assertEqual(p.floor, 8)
             self.assertEqual(p.g.shape, (12, 43))
             self.assertEqual(p.tv.sum(), 22)

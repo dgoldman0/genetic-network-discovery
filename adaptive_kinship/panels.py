@@ -7,20 +7,9 @@ from pathlib import Path
 
 import numpy as np
 
+from .bundle import digest, read, read_archive
+
 ROOT = Path(__file__).resolve().parent
-
-
-def digest(path):
-    h = hashlib.sha256()
-    with Path(path).open("rb") as f:
-        for block in iter(lambda: f.read(4 << 20), b""):
-            h.update(block)
-    return h.hexdigest()
-
-
-def read(path):
-    with Path(path).open(encoding="utf-8", newline="") as f:
-        return list(csv.DictReader(f, delimiter="\t"))
 
 
 def write(path, rows, fields=None):
@@ -58,6 +47,10 @@ class Panel:
 def primary_rows(rows, ids):
     if [r["genetic_id"] for r in rows] != list(ids) or len(set(ids)) != len(ids):
         raise ValueError("Genetic IDs must be unique and match the packed matrix in order")
+    return _select_primaries(rows)
+
+
+def _select_primaries(rows):
     if any(r.get("role", "PRIMARY") not in ("PRIMARY", "SELF_CTRL") for r in rows):
         raise ValueError("Unknown role")
     keep = [i for i, r in enumerate(rows) if r.get("role", "PRIMARY") == "PRIMARY"]
@@ -74,17 +67,7 @@ def primary_rows(rows, ids):
 def load_panel(roster, archive, snp):
     sources = [dict(input_id=p.name, size_bytes=p.stat().st_size, sha256=digest(p))
                for p in map(Path, (roster, archive, snp))]
-    with np.load(archive, allow_pickle=False) as z:
-        if "snp_sha256" in z and str(z["snp_sha256"]) != sources[2]["sha256"]:
-            raise ValueError("Packed archive and marker map do not match")
-        ids = z["genetic_id"]
-        if ids.ndim != 1 or ids.dtype.kind != "U":
-            raise ValueError("Expected a Unicode vector of genetic IDs")
-        rows, keep = primary_rows(read(roster), ids)
-        packed = z["packed_mat"]
-        if packed.ndim != 2 or packed.shape[0] != len(ids) or packed.dtype != np.uint8:
-            raise ValueError("Expected a uint8 packed matrix with one row per ID")
-    floor = max(8, min(50, math.ceil(len(keep) / 4)))
+    roster_rows = read(roster)
     marker, chrom, cm, tv, positions = [], [], [], [], []
     total = 0
     with Path(snp).open() as f:
@@ -100,8 +83,10 @@ def load_panel(roster, archive, snp):
             chrom.append(c)
             cm.append(100 * float(morgans))
             tv.append(a + b not in ("AG", "GA", "CT", "TC"))
-    if (total + 3)//4 != packed.shape[1]:
-        raise ValueError("Marker count does not match packed width")
+    # The original three-path input also accepted archives predating map digests.
+    packed = read_archive(archive, roster_rows, sources[2]["sha256"], total, require_digest=False)
+    rows, keep = _select_primaries(roster_rows)
+    floor = max(8, min(50, math.ceil(len(keep) / 4)))
     markers = np.array(marker, dtype=np.int64)
     chrom = np.asarray(chrom, dtype=np.int16)
     cm = np.array(cm)

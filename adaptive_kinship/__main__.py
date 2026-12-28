@@ -15,7 +15,7 @@ def parser():
     screen = modes.add_parser("screen", help="Fit the genome-wide screen and inspect flagged pairs")
     repeat = modes.add_parser("stability", help="Repeat regional segment checks with two marker selections")
     peers = modes.add_parser("background", help="Compare routed pairs with matched references")
-    first = modes.add_parser("first-degree", help="Review named first-degree candidates (experimental)",
+    first = modes.add_parser("first-degree", help="Review named first-degree candidates",
                              description="Compare full siblings with parent and child for nominated pairs. "
                              "Review only. Local copy probabilities assume full siblings.")
     first.add_argument("--pair", nargs=2, action="append", required=True, metavar=("A", "B"),

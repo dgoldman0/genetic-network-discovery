@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .panels import digest, read
+from .bundle import digest, read, read_archive
 
 
 def unpack_dosage(packed, rows, cols):
@@ -66,15 +66,6 @@ def load_packed_panel(panel_dir, pins=None):
                     or (marker_digest if name == "markers.snp" else digest(path)) != pins[name]["sha256"]):
                 raise ValueError(f"Missing pin or digest mismatch for {name}")
     roster = read(root / "panel.tsv")
-    ids = [r["genetic_id"] for r in roster]
-    with np.load(root / "panel.npz", allow_pickle=False) as z:
-        if len(set(ids)) != len(ids) or z["genetic_id"].tolist() != ids:
-            raise ValueError("Packed panel needs unique genetic IDs in roster order")
-        if "snp_sha256" not in z or str(z["snp_sha256"]) != marker_digest:
-            raise ValueError("Marker map digest mismatch inside panel.npz")
-        packed = z["packed_mat"]
     count, tv_map = _transversions(root / "markers.snp")
-    if packed.dtype != np.uint8 or packed.shape != (len(ids), (count + 3) // 4):
-        raise ValueError("Expected one packed byte per four markers in each roster row")
-    packed.setflags(write=False)
+    packed = read_archive(root / "panel.npz", roster, marker_digest, count)
     return packed, roster, tv_map
