@@ -4,6 +4,7 @@ from pathlib import Path
 import sqlite3
 
 from .automation import advance
+from .engine import DEFAULT_PEER_THRESHOLD
 from .concordance import calibrate_concordance, concordance
 from .coordinator import coordinate
 from .continuity import MINIMA, blocks_from, calibrate
@@ -30,6 +31,8 @@ def main():
         else:
             cmd.add_argument("participant", help="one public modern row in the panel")
         cmd.add_argument("--limit", type=int, default=6, help="maximum requests including pending work")
+        cmd.add_argument("--peer-threshold", type=int, default=DEFAULT_PEER_THRESHOLD,
+                         help="prefer proposals with at least this many peers (default %(default)s)")
         cmd.add_argument("--state", type=Path, help="shared SQLite register, omit for a preview")
         cmd.add_argument("--returns", type=Path, help="public measurement records in JSON Lines format")
         cmd.add_argument("--observations", type=Path, help="directory of complete whole-pair measurements")
@@ -123,11 +126,11 @@ def search(panel, args):
         return coordinate(panel, state=args.state, observations=args.observations, worker=args.worker,
                           rounds=args.rounds, max_pairs=args.max_pairs, seconds=args.seconds,
                           root=getattr(args,"root",None),person=getattr(args,"participant",None),limit=args.limit,
-                          min_tract_cm=args.min_tract_cm)
+                          min_tract_cm=args.min_tract_cm, peer_threshold=args.peer_threshold)
     require(args.max_pairs is None and args.seconds is None,"Explicit budgets require --worker")
     records = [decode(x) for x in args.returns.read_text(encoding="utf-8").splitlines()] if args.returns else []
     options = dict(root=getattr(args, "root", None), person=getattr(args, "participant", None),
-                   limit=args.limit, state=args.state, returns=records, min_tract_cm=args.min_tract_cm)
+                   limit=args.limit, state=args.state, returns=records, min_tract_cm=args.min_tract_cm, peer_threshold=args.peer_threshold)
     if args.observations is None:
         require(args.rounds is None, "--rounds requires --observations")
         return run(panel, **options)

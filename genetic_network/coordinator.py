@@ -9,6 +9,7 @@ from tempfile import mkdtemp
 import time
 
 from .automation import advance, pending_work
+from .engine import DEFAULT_PEER_THRESHOLD
 from .journal import transaction
 from .model import require
 from .observations import check_previous, evaluate, filename, pair_key
@@ -30,10 +31,12 @@ def exclusive(path):
         yield
 
 
-def reserve(panel, state, root, person, limit, *, protocol=PROTOCOL):
+def reserve(panel, state, root, person, limit, *, protocol=PROTOCOL,
+            peer_threshold=DEFAULT_PEER_THRESHOLD):
     with transaction(state, panel, protocol=protocol) as journal:
         pending, decisions = journal.load()
-        _, _, onward, batch = select(panel, pending, decisions, root, person, limit, whole_pairs=True)
+        _, _, onward, batch = select(panel, pending, decisions, root, person, limit,
+                                     whole_pairs=True, peer_threshold=peer_threshold)
         queue = issue(panel, journal, pending, person, onward, batch, protocol=protocol)
         previous = {}
         for k,d in decisions.items():
@@ -111,7 +114,7 @@ def dispatch(panel, keys, folder, worker, deadline, cycle, previous, *, protocol
 
 
 def coordinate(panel, *, state, observations, worker, rounds, max_pairs, seconds,
-               root=None, person=None, limit=6, min_tract_cm=None):
+               root=None, person=None, limit=6, min_tract_cm=None, peer_threshold=DEFAULT_PEER_THRESHOLD):
     """Select, measure and review until the first limit, missing survey or exhausted search."""
     require(os.name=="posix","Local workers require POSIX process groups and advisory locks")
     require(state is not None and str(state)!=":memory:", "Use a persistent worker register")
@@ -139,11 +142,12 @@ def coordinate(panel, *, state, observations, worker, rounds, max_pairs, seconds
                 stop="deadline"
                 break
             size=min(limit,max_pairs-used)
-            keys, snapshot, previous = reserve(panel,db,root,person,size,protocol=protocol)
+            keys, snapshot, previous = reserve(panel, db, root, person, size, protocol=protocol,
+                                               peer_threshold=peer_threshold)
             if keys:
                 launches.append(dispatch(panel,keys,folder,worker,deadline,cycle,previous,protocol=protocol))
             result=advance(panel,state=db,observations=folder,root=root,person=person,limit=size,
-                           reserved=(keys,snapshot),min_tract_cm=min_tract_cm)
+                           reserved=(keys,snapshot),min_tract_cm=min_tract_cm,peer_threshold=peer_threshold)
             used+=len(keys)
             progress.extend(dict(r,round=cycle) for r in result["rounds"][0])
             attempts.extend(dict(r,round=cycle) for r in result["attempts"][0])

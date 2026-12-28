@@ -3,7 +3,7 @@ import csv
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .engine import next_targets, opportunities, routes, schedule
+from .engine import DEFAULT_PEER_THRESHOLD, next_targets, opportunities, routes, schedule
 from .journal import transaction
 from .model import require
 from .observations import resolved
@@ -54,10 +54,12 @@ def available(panel, decisions, root, person):
     return reached, opportunities(panel, done, reached), done
 
 
-def select(panel, pending, decisions, root, person, limit, *, whole_pairs=False):
+def select(panel, pending, decisions, root, person, limit, *,
+           whole_pairs=False, peer_threshold=DEFAULT_PEER_THRESHOLD):
     reached, candidates, done = available(panel, decisions, root, person)
     onward = next_targets(panel, done, reached)
-    batch = schedule(candidates, reached, pending, limit, person is not None, onward, whole_pairs=whole_pairs)
+    batch = schedule(candidates, reached, pending, limit, person is not None, onward,
+                     whole_pairs=whole_pairs, peer_threshold=peer_threshold)
     return reached, candidates, onward, batch
 
 
@@ -97,14 +99,16 @@ def tables(panel, pending, decisions, root, person, reached, candidates, queue, 
             "reviews": (history, HISTORY)}
 
 
-def run(panel, *, root=None, person=None, limit=6, state=None, returns=(), min_tract_cm=None):
+def run(panel, *, root=None, person=None, limit=6, state=None, returns=(), min_tract_cm=None,
+        peer_threshold=DEFAULT_PEER_THRESHOLD):
     require(state is not None or not returns, "Supply the register that issued these requests")
     protocol = protocol_for(min_tract_cm)
     with transaction(state, panel, protocol=protocol) as journal:
         for row in returns:
             journal.receive(row)
         pending, decisions = journal.load()
-        reached, candidates, onward, batch = select(panel, pending, decisions, root, person, limit)
+        reached, candidates, onward, batch = select(
+            panel, pending, decisions, root, person, limit, peer_threshold=peer_threshold)
         queue = issue(panel, journal, pending, person, onward, batch, preview=state is None, protocol=protocol)
         return tables(panel, pending, decisions, root, person, reached, candidates, queue, protocol=protocol)
 

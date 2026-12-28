@@ -2,6 +2,7 @@
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from .engine import DEFAULT_PEER_THRESHOLD
 from .journal import transaction
 from .model import require
 from .observations import check_previous, filename, identity, pair_key
@@ -64,7 +65,7 @@ def collect(panel, journal, folder, queue, pending, decisions, cycle, *, protoco
 
 
 def advance(panel, *, observations, state, rounds=1, root=None, person=None, limit=6, returns=(),
-            reserved=None, min_tract_cm=None):
+            reserved=None, min_tract_cm=None, peer_threshold=DEFAULT_PEER_THRESHOLD):
     """Commit each completed batch so the next invocation can resume at its frontier."""
     require(state is not None and str(state) != ":memory:", "Automatic review needs a persistent register")
     require(type(rounds) is int and rounds > 0, "Choose a positive number of rounds")
@@ -78,7 +79,8 @@ def advance(panel, *, observations, state, rounds=1, root=None, person=None, lim
                 for row in returns:
                     journal.receive(row)
             pending, decisions = journal.load(cache)
-            selection = select(panel, pending, decisions, root, person, limit, whole_pairs=True)
+            selection = select(panel, pending, decisions, root, person, limit,
+                               whole_pairs=True, peer_threshold=peer_threshold)
             reached, candidates, onward, batch = selection
             if reserved is not None:
                 require(rounds==1 and not returns and

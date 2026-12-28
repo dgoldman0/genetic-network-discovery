@@ -63,6 +63,14 @@ A trusted local worker runs only when explicitly supplied with `--worker` as the
 
 The coordinator commits requests before starting the worker and releases the database during measurement. Advisory locks exclude a second coordinator using the same register or observation directory. The selection and register are rechecked before applying evidence. Keep other writers off the same register during a run. A worker must finish its own subprocesses before exiting. On timeout the coordinator terminates the local process group. Detached or remote jobs require their own resource manager.
 
+Use `--peer-threshold N` with `expand` or `place` to set the peer count
+that receives priority in the queue. The default is five. At the peer
+ranking step, proposals meeting the threshold come first, followed by
+unknown counts and then counts below the threshold. All remain eligible.
+This setting applies to new selections, including automatic and worker
+batches. Pending requests retain their slots. The panel digest, measurement
+protocol and evidence thresholds stay the same.
+
 The required limits apply per invocation. `--limit` caps distinct pairs per batch. `--max-pairs` counts selected pairs including cached results. `--rounds` caps batches. `--seconds` sets the common wall deadline for launching and waiting for workers, with review and file handling allowed to finish. A complete cached file skips worker execution. A stopped run resumes with a fresh explicit budget. Inspect `dispatch.tsv` for cache use, batch size, submitted samples, returned files and the corresponding job directory. Each accepted survey can answer several requests for the same pair.
 
 ## Matched reassignment

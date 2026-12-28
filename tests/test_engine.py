@@ -51,6 +51,23 @@ class NetworkTest(unittest.TestCase):
     def go(self, *returns, person=None):
         return run(self.panel, person=person, state=self.state, returns=returns)
 
+    def test_peer_threshold_ranks_new_work_only(self):
+        records = example()
+        records.append(dict(proposal("X", "Z", [1,100,220,10,22], ["t1"]), peers=8))
+        panel = Panel(records)
+        for person in (None, "P"):
+            default = run(panel, person=person)
+            self.assertEqual(default, run(panel, person=person, peer_threshold=5))
+            self.assertEqual([q["target"] for q in default["queue"][0]], ["Y", "Z"])
+            changed = run(panel, person=person, peer_threshold=8)
+            self.assertEqual([q["target"] for q in changed["queue"][0]], ["Z", "Y"])
+        issued = run(panel, state=self.state, limit=1)["queue"][0][0]
+        repeated = run(panel, state=self.state, limit=1, peer_threshold=8)["queue"][0][0]
+        self.assertEqual(issued["request"], repeated["request"])
+        for invalid in (-1, 2.5, True):
+            with self.assertRaisesRegex(ValueError, "peer threshold"):
+                run(panel, peer_threshold=invalid)
+
     def test_handoff_both_modes_and_retry(self):
         task, = self.go(person="P")["queue"][0]
         self.assertEqual(task["status"], "issued")

@@ -6,6 +6,8 @@ from itertools import chain
 from .model import Entry, Panel, Proposal, Span, require
 from .observations import pair_key
 
+DEFAULT_PEER_THRESHOLD = 5
+
 
 @dataclass(frozen=True)
 class Route:
@@ -112,9 +114,12 @@ def next_targets(panel, decisions, reachable):
     return result
 
 
-def schedule(choices, reachable, pending, limit, directed, onward, *, whole_pairs=False):
+def schedule(choices, reachable, pending, limit, directed, onward, *,
+             whole_pairs=False, peer_threshold=DEFAULT_PEER_THRESHOLD):
     """Outstanding work occupies slots. Rerunning an unchanged request is idempotent."""
     require(type(limit) is int and limit > 0, "A batch needs a positive integer number of slots")
+    require(type(peer_threshold) is int and peer_threshold >= 0, "A peer threshold must be a nonnegative integer")
+
     def group(c):
         return pair_key(c.proposal) if whole_pairs else c.proposal.request
 
@@ -135,7 +140,7 @@ def schedule(choices, reachable, pending, limit, directed, onward, *, whole_pair
         p = item.proposal
         diversity = (p.target in targets, p.origin in origins)
         # Peer count describes assessability. No numerical scores cross assay protocols.
-        coverage = 1 if p.peers is None else (0 if p.peers >= 5 else 2)
+        coverage = 1 if p.peers is None else (0 if p.peers >= peer_threshold else 2)
         tie = (p.origin, p.target, p.span, p.request)
         if directed:
             return (not item.own_start, -item.overlap.length, diversity, coverage,
