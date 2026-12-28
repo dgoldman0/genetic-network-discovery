@@ -934,6 +934,43 @@ def _review_holdout_sites(
     return tuple(rows)
 
 
+def _sensitivity_entry(axis, value, model, validated, indices, fit_start_cm, fit_span_cm, n_bins, cfg):
+    """Apply the same support and location rules to either sensitivity sweep."""
+    if len(indices) == 0:
+        return SensitivityEntry(
+            axis=axis, value=float(value), used_ts=0, used_tv=0, eligible=False,
+            event_label="unresolved", sumprod_map="unresolved", sumprod_map_prob=0.0,
+            fhmm_map="unresolved", fhmm_map_prob=0.0, boundary_map_cm=None, switch_map_cm=None,
+        )
+    counts, eligible, _, sumprod, fhmm = _run_model_views(
+        model, validated, indices, fit_start_cm, fit_span_cm, n_bins, cfg, include_orientation=False
+    )
+    label, _ = _classify_event_label(
+        sumprod["pooled"]["post"],  # type: ignore[arg-type]
+        sumprod["ts"]["post"],  # type: ignore[arg-type]
+        sumprod["tv"]["post"],  # type: ignore[arg-type]
+        eligible,
+        cfg.theta_conf,
+        cfg.theta_tv,
+    )
+    b_rel = float(sumprod["pooled"]["b_any"]["map_cm"])  # type: ignore[index]
+    sw_rel = float(sumprod["pooled"]["s_any"]["map_cm"])  # type: ignore[index]
+    return SensitivityEntry(
+        axis=axis,
+        value=float(value),
+        used_ts=int(counts[0].sum()),
+        used_tv=int(counts[1].sum()),
+        eligible=bool(eligible),
+        event_label=label,
+        sumprod_map=str(sumprod["pooled"]["map_class"]),
+        sumprod_map_prob=float(sumprod["pooled"]["map_prob"]),  # type: ignore[arg-type]
+        fhmm_map=str(fhmm["pooled"]["map_class"]),
+        fhmm_map_prob=float(fhmm["pooled"]["map_prob"]),  # type: ignore[arg-type]
+        boundary_map_cm=(fit_start_cm + b_rel) if np.isfinite(b_rel) else None,
+        switch_map_cm=(fit_start_cm + sw_rel) if np.isfinite(sw_rel) else None,
+    )
+
+
 def review_phase(
     data: Mapping[str, object],
     layout: str,
@@ -1271,86 +1308,12 @@ def review_phase(
             s_idx, _, _ = _select_fitting_indices(
                 validated, cfg.min_ref_alleles, step_cm, cfg.hash_buckets, cfg.thin_before_joint
             )
-            if len(s_idx) == 0:
-                sensitivity_rows.append(
-                    SensitivityEntry(
-                        axis="thinning",
-                        value=float(step_cm),
-                        used_ts=0,
-                        used_tv=0,
-                        eligible=False,
-                        event_label="unresolved",
-                        sumprod_map="unresolved",
-                        sumprod_map_prob=0.0,
-                        fhmm_map="unresolved",
-                        fhmm_map_prob=0.0,
-                        boundary_map_cm=None,
-                        switch_map_cm=None,
-                    )
-                )
-                continue
-            s_cnt, s_elig, _, s_sp, s_fh = _run_model_views(
-                model, validated, s_idx, fit_start_cm, fit_span_cm, n_bins, cfg, include_orientation=False
-            )
-            s_label, _ = _classify_event_label(
-                s_sp["pooled"]["post"],  # type: ignore[arg-type]
-                s_sp["ts"]["post"],  # type: ignore[arg-type]
-                s_sp["tv"]["post"],  # type: ignore[arg-type]
-                s_elig,
-                cfg.theta_conf,
-                cfg.theta_tv,
-            )
-            b_rel = float(s_sp["pooled"]["b_any"]["map_cm"])  # type: ignore[index]
-            sw_rel = float(s_sp["pooled"]["s_any"]["map_cm"])  # type: ignore[index]
-            sensitivity_rows.append(
-                SensitivityEntry(
-                    axis="thinning",
-                    value=float(step_cm),
-                    used_ts=int(s_cnt[0].sum()),
-                    used_tv=int(s_cnt[1].sum()),
-                    eligible=bool(s_elig),
-                    event_label=s_label,
-                    sumprod_map=str(s_sp["pooled"]["map_class"]),
-                    sumprod_map_prob=float(s_sp["pooled"]["map_prob"]),  # type: ignore[arg-type]
-                    fhmm_map=str(s_fh["pooled"]["map_class"]),
-                    fhmm_map_prob=float(s_fh["pooled"]["map_prob"]),  # type: ignore[arg-type]
-                    boundary_map_cm=(fit_start_cm + b_rel) if np.isfinite(b_rel) else None,
-                    switch_map_cm=(fit_start_cm + sw_rel) if np.isfinite(sw_rel) else None,
-                )
-            )
-
+            sensitivity_rows.append(_sensitivity_entry(
+                "thinning", step_cm, model, validated, s_idx, fit_start_cm, fit_span_cm, n_bins, cfg))
         for err_val in cfg.error_sensitivity:
-            e_model = factored_model(layout, error=err_val)
-            e_cnt, e_elig, _, e_sp, e_fh = _run_model_views(
-                e_model, validated, selected, fit_start_cm, fit_span_cm, n_bins, cfg, include_orientation=False
-            )
-            e_label, _ = _classify_event_label(
-                e_sp["pooled"]["post"],  # type: ignore[arg-type]
-                e_sp["ts"]["post"],  # type: ignore[arg-type]
-                e_sp["tv"]["post"],  # type: ignore[arg-type]
-                e_elig,
-                cfg.theta_conf,
-                cfg.theta_tv,
-            )
-            b_rel = float(e_sp["pooled"]["b_any"]["map_cm"])  # type: ignore[index]
-            sw_rel = float(e_sp["pooled"]["s_any"]["map_cm"])  # type: ignore[index]
-            sensitivity_rows.append(
-                SensitivityEntry(
-                    axis="error",
-                    value=float(err_val),
-                    used_ts=int(e_cnt[0].sum()),
-                    used_tv=int(e_cnt[1].sum()),
-                    eligible=bool(e_elig),
-                    event_label=e_label,
-                    sumprod_map=str(e_sp["pooled"]["map_class"]),
-                    sumprod_map_prob=float(e_sp["pooled"]["map_prob"]),  # type: ignore[arg-type]
-                    fhmm_map=str(e_fh["pooled"]["map_class"]),
-                    fhmm_map_prob=float(e_fh["pooled"]["map_prob"]),  # type: ignore[arg-type]
-                    boundary_map_cm=(fit_start_cm + b_rel) if np.isfinite(b_rel) else None,
-                    switch_map_cm=(fit_start_cm + sw_rel) if np.isfinite(sw_rel) else None,
-                )
-            )
-
+            sensitivity_rows.append(_sensitivity_entry(
+                "error", err_val, factored_model(layout, error=err_val), validated, selected,
+                fit_start_cm, fit_span_cm, n_bins, cfg))
         if any(row.eligible and row.event_label != event_label for row in sensitivity_rows):
             warnings_list.append("sensitivity_label_shift")
 
