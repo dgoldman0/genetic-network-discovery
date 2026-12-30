@@ -16,6 +16,27 @@ STATS = ("maximum", "mean_without_max", "mean_without_people")
 BASE = ["mode", "a", "b", "cells", *STATS]
 
 
+def connected_components(edges, nodes=()):
+    """Deterministic union-find mapping each node to its lexicographically smallest root."""
+    parent = {n: n for n in nodes}
+
+    def find(x):
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for a, b in edges:
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            if ra < rb:
+                parent[rb] = ra
+            else:
+                parent[ra] = rb
+    return {x: find(x) for x in sorted(parent)}
+
+
 def component(adj, start):
     seen = {start}
     todo = [start]

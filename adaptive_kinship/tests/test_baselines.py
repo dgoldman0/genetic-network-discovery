@@ -7,7 +7,8 @@ import numpy as np
 
 from adaptive_kinship.baselines import (
     auc_score, build_pc_strata, fit_loco_pca, fit_loco_pca_suite, fit_logistic_ridge,
-    permute_within_strata, project_pca_ridge,
+    fit_logistic_ridge_irls, fit_logistic_ridge_prior, permute_within_strata,
+    predict_logistic_ridge_prior, project_pca_ridge, project_pca_ridge_masked, sigmoid,
 )
 from adaptive_kinship.packed import load_packed_panel, unpack_dosage
 from adaptive_kinship.panels import digest
@@ -75,3 +76,44 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual(movable, len(labels))
         np.testing.assert_array_equal(np.sort(shuffle), np.arange(len(x)))
         np.testing.assert_array_equal(labels[shuffle], labels)
+
+    def test_masked_pca_and_irls_prior_logistic(self):
+        rng = np.random.default_rng(77)
+        raw = rng.integers(0, 256, size=(36, 60), dtype=np.uint8)
+        ref = np.arange(30)
+        grid = {c: (np.arange(80), np.arange(80) + (c - 1) * 80) for c in (1, 2, 3)}
+        model = fit_loco_pca(raw, grid, ref, exclude_chroms=(3,), n_components=4)
+        # Unmasked self-projection must match project_pca_ridge identically
+        s_plain, c_plain = project_pca_ridge(raw, [30, 31, 32], model)
+        s_mask, c_mask = project_pca_ridge_masked(raw, [30, 31, 32], [30, 31, 32], model)
+        np.testing.assert_allclose(s_mask, s_plain, atol=1e-12)
+        np.testing.assert_allclose(c_mask, c_plain, atol=1e-12)
+        # Masking a donor with an all-missing recipient row yields zero score & zero coverage
+        raw_miss = raw.copy()
+        raw_miss[35, :] = 255
+        s_zero, c_zero = project_pca_ridge_masked(raw_miss, [30], [35], model)
+        np.testing.assert_array_equal(s_zero, np.zeros((1, 4)))
+        np.testing.assert_array_equal(c_zero, [0.0])
+        # extra_drop reduces coverage monotonically
+        drop = np.zeros((3, len(model.cols)), dtype=bool)
+        drop[:, ::2] = True
+        _, c_half = project_pca_ridge_masked(raw, [30, 31, 32], [30, 31, 32], model, extra_drop=drop)
+        self.assertTrue(np.all(c_half < c_plain))
+
+        # Diagonal-ridge IRLS logistic fit on soft targets
+        x = rng.normal(size=(200, 3))
+        xd = np.column_stack([np.ones(len(x)), x])
+        y_soft = sigmoid(0.8 * x[:, 0] - 0.5 * x[:, 1])
+        beta = fit_logistic_ridge_irls(xd, y_soft, np.array([0.0, 1.0, 1.0, 1.0]))
+        self.assertGreater(beta[1], 0.4)
+        self.assertLess(beta[2], -0.2)
+        # Prior-shrunk logistic regression & bounded prediction
+        y_bin = (y_soft > 0.5).astype(np.float64)
+        b0, coef = fit_logistic_ridge_prior(x, y_bin, prior_p=0.5, lam_coef=2.0)
+        preds = predict_logistic_ridge_prior(x, b0, coef, error=0.01)
+        self.assertGreater(coef[0], 0.3)
+        self.assertTrue(np.all((preds >= 0.01) & (preds <= 0.99)))
+        # Degenerate empty/zero-positive case shrinks cleanly toward prior_p
+        b0_z, coef_z = fit_logistic_ridge_prior(x[:10], np.zeros(10), prior_p=0.1)
+        self.assertTrue(np.all(coef_z == 0.0))
+        self.assertLess(float(sigmoid(np.array([b0_z]))[0]), 0.1)

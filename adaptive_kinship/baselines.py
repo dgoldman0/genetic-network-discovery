@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from typing import Iterable
 
 import numpy as np
@@ -226,6 +227,56 @@ def project_pca_ridge(
     return scores, coverage
 
 
+def project_pca_ridge_masked(
+    packed: np.ndarray,
+    donor_rows: np.ndarray,
+    mask_rows: np.ndarray,
+    model: PCAModel,
+    *,
+    lam: float = 0.01,
+    chunk_size: int = 256,
+    extra_drop: np.ndarray | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Project `donor_rows` onto `model` while retaining `mask_rows`'s missingness mask.
+
+    Any site missing in `mask_rows` (packed code 3) or flagged True in `extra_drop`
+    (optional boolean array of shape `(len(donor_rows), len(model.cols))`) is treated
+    as unobserved before solving the observed-marker ridge system.
+    """
+    donor_rows = np.asarray(donor_rows, dtype=np.int64)
+    mask_rows = np.asarray(mask_rows, dtype=np.int64)
+    if donor_rows.ndim != 1 or mask_rows.shape != donor_rows.shape:
+        raise ValueError("Expected 1D donor_rows and mask_rows of equal length")
+    n = len(donor_rows)
+    k = model.V.shape[1]
+    if extra_drop is not None:
+        extra_drop = np.asarray(extra_drop, dtype=bool)
+        if extra_drop.shape != (n, len(model.cols)):
+            raise ValueError("extra_drop shape must match (len(donor_rows), len(model.cols))")
+    scores = np.zeros((n, k), dtype=np.float64)
+    coverage = np.zeros(n, dtype=np.float64)
+    V = model.V
+    VV = (V[:, :, None] * V[:, None, :]).reshape(V.shape[0], k * k)
+    eye = lam * np.eye(k, dtype=np.float64)[None, :, :]
+
+    for start in range(0, n, chunk_size):
+        end = min(n, start + chunk_size)
+        d_raw = unpack_dosage(packed, donor_rows[start:end], model.cols)
+        m_raw = unpack_dosage(packed, mask_rows[start:end], model.cols)
+        keep = m_raw != 3
+        if extra_drop is not None:
+            keep = keep & (~extra_drop[start:end])
+        masked_raw = np.where(keep, d_raw, np.uint8(3))
+        g, obs = _dosage_to_allele_frac(masked_raw)
+        obs_f = obs.astype(np.float64)
+        coverage[start:end] = obs_f.mean(axis=1)
+        Z = np.where(obs, (g - model.mu[None, :]) / model.sd[None, :], 0.0)
+        A = (obs_f @ VV).reshape(end - start, k, k) + eye
+        rhs = Z @ V
+        scores[start:end] = np.linalg.solve(A, rhs[:, :, None])[:, :, 0]
+    return scores, coverage
+
+
 def tech_design_matrix(pcs: np.ndarray, assay: np.ndarray, coverage: np.ndarray) -> np.ndarray:
     assay = np.asarray(assay, dtype=np.int64)
     cov = np.asarray(coverage, dtype=np.float64)
@@ -239,6 +290,11 @@ def tech_design_matrix(pcs: np.ndarray, assay: np.ndarray, coverage: np.ndarray)
 
 def _sigmoid(x: np.ndarray) -> np.ndarray:
     return 1.0 / (1.0 + np.exp(-np.clip(x, -35.0, 35.0)))
+
+
+def sigmoid(x: np.ndarray, *, clip: float = 30.0) -> np.ndarray:
+    """Apply the logistic function after clipping the linear predictor to [-clip, clip]."""
+    return 1.0 / (1.0 + np.exp(-np.clip(np.asarray(x, dtype=np.float64), -clip, clip)))
 
 
 def expected_binary_brier(y: np.ndarray, p: np.ndarray, w: np.ndarray | None = None) -> float:
@@ -339,6 +395,149 @@ def fit_logistic_ridge(
     eta_hat = np.clip(Xd @ beta, -35.0, 35.0)
     dev = 2.0 * float((w_arr * (np.logaddexp(0.0, eta_hat) - y * eta_hat)).sum())
     return LogisticModel(beta=beta, mean=mean, scale=scale, deviance=dev)
+
+
+def fit_logistic_ridge_irls(
+    X: np.ndarray,
+    y: np.ndarray,
+    ridge_diag: np.ndarray,
+    *,
+    max_iter: int = 12,
+) -> np.ndarray:
+    """Monotone-convergent damped Newton-IRLS ridge logistic fit for soft `y in [0, 1]`.
+
+    Expects caller-supplied design matrix `X` (typically with intercept in column 0)
+    and per-coefficient diagonal penalty vector `ridge_diag`.
+    """
+    x = np.asarray(X, dtype=np.float64)
+    y_c = np.clip(np.asarray(y, dtype=np.float64), 1e-5, 1.0 - 1e-5)
+    r_diag = np.asarray(ridge_diag, dtype=np.float64)
+    if x.ndim != 2 or y_c.shape != (x.shape[0],) or r_diag.shape != (x.shape[1],):
+        raise ValueError("Incompatible shapes for X, y, and ridge_diag")
+    p0 = float(np.clip(y_c.mean(), 1e-4, 1.0 - 1e-4))
+    beta = np.zeros(x.shape[1], dtype=np.float64)
+    beta[0] = math.log(p0 / (1.0 - p0))
+
+    def _nll(b: np.ndarray) -> float:
+        eta = x @ b
+        ll = np.logaddexp(0.0, eta) - y_c * eta
+        return float(ll.sum() + 0.5 * float(np.dot(r_diag * b, b)))
+
+    cur_loss = _nll(beta)
+    for _ in range(max_iter):
+        eta = np.clip(x @ beta, -20.0, 20.0)
+        mu = 1.0 / (1.0 + np.exp(-eta))
+        w = np.clip(mu * (1.0 - mu), 1e-5, 0.25)
+        h_mat = (x * w[:, None]).T @ x
+        h_mat[np.diag_indices_from(h_mat)] += r_diag
+        grad = x.T @ (y_c - mu) - r_diag * beta
+        step = np.linalg.solve(h_mat, grad)
+        alpha = 1.0
+        accepted = False
+        for _ in range(10):
+            cand = beta + alpha * step
+            cand_loss = _nll(cand)
+            if cand_loss <= cur_loss + 1e-9:
+                beta = cand
+                cur_loss = cand_loss
+                accepted = True
+                break
+            alpha *= 0.5
+        if not accepted or float(np.max(np.abs(alpha * step))) < 1e-4:
+            break
+    return beta
+
+
+def fit_logistic_ridge_prior(
+    X: np.ndarray,
+    y: np.ndarray,
+    prior_p: float,
+    *,
+    lam_coef: float = 5.0,
+    lam_intercept: float = 0.5,
+    max_iter: int = 20,
+    tol: float = 1e-6,
+) -> tuple[float, np.ndarray]:
+    """Fit L2-regularized logistic regression with intercept shrunk toward logit(prior_p).
+
+    `X`: (N, D) float64 feature matrix (no intercept column).
+    `y`: (N,) float64 binary or soft targets in [0, 1].
+    Returns `(intercept, coef)` where `coef` has shape `(D,)`.
+    """
+    X = np.asarray(X, dtype=np.float64)
+    y = np.asarray(y, dtype=np.float64)
+    p0 = float(np.clip(prior_p, 1e-4, 1.0 - 1e-4))
+    b0_prior = math.log(p0 / (1.0 - p0))
+    n, d = X.shape
+    if n == 0:
+        return b0_prior, np.zeros(d, dtype=np.float64)
+    y_sum = float(y.sum())
+    if d == 0 or n < 4 or y_sum == 0.0 or y_sum == float(n):
+        p_hat = (y_sum + 1.0 * p0) / (n + 1.0)
+        p_hat = float(np.clip(p_hat, 1e-4, 1.0 - 1e-4))
+        return math.log(p_hat / (1.0 - p_hat)), np.zeros(d, dtype=np.float64)
+
+    Xa = np.empty((n, d + 1), dtype=np.float64)
+    Xa[:, 0] = 1.0
+    Xa[:, 1:] = X
+    beta = np.zeros(d + 1, dtype=np.float64)
+    beta[0] = b0_prior
+    pen = np.empty(d + 1, dtype=np.float64)
+    pen[0] = lam_intercept
+    pen[1:] = lam_coef
+    b_prior = np.zeros(d + 1, dtype=np.float64)
+    b_prior[0] = b0_prior
+
+    def _obj(b: np.ndarray) -> float:
+        eta = np.clip(Xa @ b, -30.0, 30.0)
+        nll = float(np.sum(np.logaddexp(0.0, eta) - y * eta))
+        diff = b - b_prior
+        return nll + 0.5 * float(np.sum(pen * diff * diff))
+
+    cur_obj = _obj(beta)
+    for _ in range(max_iter):
+        eta = np.clip(Xa @ beta, -30.0, 30.0)
+        p = 1.0 / (1.0 + np.exp(-eta))
+        w = np.maximum(p * (1.0 - p), 1e-6)
+        grad = Xa.T @ (p - y) + pen * (beta - b_prior)
+        H = (Xa.T * w) @ Xa
+        H[np.arange(d + 1), np.arange(d + 1)] += pen
+        try:
+            step = np.linalg.solve(H, grad)
+        except np.linalg.LinAlgError:
+            H[np.arange(d + 1), np.arange(d + 1)] += 1e-3
+            step = np.linalg.solve(H, grad)
+        alpha = 1.0
+        accepted = False
+        delta = 0.0
+        for _ in range(10):
+            cand = beta - alpha * step
+            c_obj = _obj(cand)
+            if c_obj <= cur_obj + 1e-12:
+                beta = cand
+                accepted = True
+                delta = cur_obj - c_obj
+                cur_obj = c_obj
+                break
+            alpha *= 0.5
+        if not accepted or delta < tol:
+            break
+    return float(beta[0]), beta[1:].copy()
+
+
+def predict_logistic_ridge_prior(
+    X: np.ndarray,
+    intercept: float,
+    coef: np.ndarray,
+    *,
+    error: float = 0.005,
+) -> np.ndarray:
+    """Predict error-bounded Bernoulli probabilities in [error, 1 - error]."""
+    X = np.asarray(X, dtype=np.float64)
+    if X.shape[0] == 0:
+        return np.empty(0, dtype=np.float64)
+    eta = intercept + (X @ coef if len(coef) > 0 else 0.0)
+    return np.clip(sigmoid(eta), error, 1.0 - error)
 
 
 def auc_score(y_true: np.ndarray, scores: np.ndarray) -> float:

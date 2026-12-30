@@ -7,7 +7,8 @@ import sys
 
 from genetic_network.model import Panel, encode
 from genetic_network.pedigrees.search import Layer, report
-from genetic_network.pedigrees.families import families, Family
+from genetic_network.pedigrees.families import extract_directed_pedigrees, families, Family
+from genetic_network.pedigrees.groups import connected_components
 
 
 def fixture():
@@ -92,3 +93,28 @@ class PedigreeTest(unittest.TestCase):
             subprocess.run(command,check=True,capture_output=True)
             self.assertEqual(len((out/"candidates.tsv").read_text().splitlines()),4)
             self.assertNotEqual(subprocess.run(command,capture_output=True).returncode,0)
+
+    def test_connected_components_and_directed_pedigrees(self):
+        comps = connected_components([("B", "A"), ("C", "B"), ("E", "D")], nodes=("F",))
+        self.assertEqual(comps, {"A": "A", "B": "A", "C": "A", "D": "D", "E": "D", "F": "F"})
+
+        ped = extract_directed_pedigrees(
+            parent_child=[("GG", "G"), ("G", "P1"), ("P1", "C1"), ("P2", "C1"), ("P1", "C2"), ("P2", "C2")],
+            full_siblings=[("C2", "C1")],
+        )
+        self.assertEqual(ped.cyclic_nodes, ())
+        self.assertEqual(ped.multi_parent_children, {})
+        self.assertEqual(ped.trios, (("P1", "P2", "C1"), ("P1", "P2", "C2")))
+        self.assertEqual(ped.full_siblings, (("C1", "C2"),))
+        self.assertEqual(ped.chains_3gen, (("G", "P1", "C1"), ("G", "P1", "C2"), ("GG", "G", "P1")))
+        self.assertEqual(ped.chains_4gen, (("GG", "G", "P1", "C1"), ("GG", "G", "P1", "C2")))
+
+        inferred = extract_directed_pedigrees(
+            parent_child=[("P1", "C1"), ("P2", "C1"), ("P1", "C2"), ("P2", "C2")],
+            infer_siblings_from_trios=True,
+        )
+        self.assertEqual(inferred.full_siblings, (("C1", "C2"),))
+
+        bad = extract_directed_pedigrees([("X", "Y"), ("Y", "X"), ("A", "K"), ("B", "K"), ("C", "K")])
+        self.assertEqual(bad.cyclic_nodes, ("X", "Y"))
+        self.assertEqual(bad.multi_parent_children, {"K": ("A", "B", "C")})

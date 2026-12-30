@@ -1,4 +1,5 @@
 """Small acyclic pedigrees. Each edge denotes one generation, never a segment."""
+from collections import defaultdict, deque
 from dataclasses import dataclass
 from functools import lru_cache
 from itertools import combinations, product
@@ -97,3 +98,91 @@ def families():
     for a, b in combinations(ROLES, 2):
         result.append(Family("siblings"+a+b, tuple(product("XY", (a, b)))))
     return tuple(result)
+
+
+@dataclass(frozen=True)
+class DirectedPedigrees:
+    """Extracted nuclear and multi-generation structures from directed parent-child edges."""
+
+    parent_child: tuple[tuple[str, str], ...]
+    full_siblings: tuple[tuple[str, str], ...]
+    trios: tuple[tuple[str, str, str], ...]
+    chains_3gen: tuple[tuple[str, str, str], ...]
+    chains_4gen: tuple[tuple[str, str, str, str], ...]
+    cyclic_nodes: tuple[str, ...]
+    multi_parent_children: dict[str, tuple[str, ...]]
+
+
+def extract_directed_pedigrees(parent_child, full_siblings=(), *, infer_siblings_from_trios=False):
+    """Extract trios, 3-/4-generation chains, and cycle/parent-count audits from directed edges.
+
+    `parent_child` yields `(parent, child)` pairs; `full_siblings` yields undirected `(a, b)` pairs.
+    """
+    pc_set = set()
+    parents_of = defaultdict(set)
+    children_of = defaultdict(set)
+    nodes = set()
+    for p, c in parent_child:
+        require(p != c, f"Self-loop parent-child edge: {p}")
+        pc_set.add((p, c))
+        parents_of[c].add(p)
+        children_of[p].add(c)
+        nodes.add(p)
+        nodes.add(c)
+
+    # Kahn topological audit for directed cycles
+    indeg = {u: len(parents_of[u]) for u in nodes}
+    queue = deque(sorted(u for u, d in indeg.items() if d == 0))
+    visited = 0
+    while queue:
+        u = queue.popleft()
+        visited += 1
+        for v in sorted(children_of[u]):
+            indeg[v] -= 1
+            if indeg[v] == 0:
+                queue.append(v)
+    cyclic_nodes = tuple(sorted(u for u, d in indeg.items() if d > 0))
+
+    multi_parent = {
+        c: tuple(sorted(ps)) for c, ps in sorted(parents_of.items()) if len(ps) > 2
+    }
+    trios = tuple(
+        (ps[0], ps[1], c)
+        for c, pset in sorted(parents_of.items())
+        if len(pset) == 2
+        for ps in (sorted(pset),)
+    )
+
+    fs_set = set()
+    for a, b in full_siblings:
+        require(a != b, f"Self-loop sibling pair: {a}")
+        fs_set.add((a, b) if a < b else (b, a))
+    if infer_siblings_from_trios:
+        by_couple = defaultdict(list)
+        for p1, p2, c in trios:
+            by_couple[(p1, p2)].append(c)
+        for kids in by_couple.values():
+            for a, b in combinations(sorted(kids), 2):
+                fs_set.add((a, b))
+
+    chains_3 = sorted(
+        (gp, p, c)
+        for gp, p in pc_set
+        for c in children_of[p]
+        if c != gp
+    )
+    chains_4 = sorted(
+        (ggp, gp, p, c)
+        for ggp, gp, p in chains_3
+        for c in children_of[p]
+        if c not in (ggp, gp)
+    )
+    return DirectedPedigrees(
+        parent_child=tuple(sorted(pc_set)),
+        full_siblings=tuple(sorted(fs_set)),
+        trios=trios,
+        chains_3gen=tuple(chains_3),
+        chains_4gen=tuple(chains_4),
+        cyclic_nodes=cyclic_nodes,
+        multi_parent_children=multi_parent,
+    )
