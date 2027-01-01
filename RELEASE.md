@@ -1,23 +1,22 @@
-# Genetic Network Discovery 0.9.0, Genetic Kinship 0.2.6 and Adaptive Kinship 0.5.0
+# Genetic Network Discovery 0.10.0, Genetic Kinship 0.2.7 and Adaptive Kinship 0.6.0
 
-The source tools in `source/tools/README.md` now share readers for packed
-panels and marker maps. Run them as modules from the extracted `source/`
-directory. Existing script paths remain available. Keep a pinned checkout
-for studies that verify script hashes. Packed bundles used by the tools
-must carry the marker digest and match the entire roster.
+Discovery can group connected relatives and extract directed pedigrees.
+To use reviewed dates for backward lineage searches, pass `--backward`,
+`--backward-by birth` or `--backward-by burial`, and `--dates FILE`.
+Use the date file for the same panel. Both Discovery's trio review and
+Genetic Kinship's network fit accept `--dates FILE` for joint birth
+constraints. Omitting these options preserves the original calculations.
 
-For pair validation, save ancestry-adjusted peer ratios during prescreening
-with `--save-ratio-matrix`. The new module command requires an explicit
-`--peer-ratios raw` to use a sampled panel median. The original script
-warns if it falls back to that calculation. The validation manifest
-identifies the method used.
+Adaptive Kinship adds masked principal component projection, ridge
+logistic regression, intersections across segment scans and diploid
+sharing scores. It can pack genotype rows and read selected markers
+in blocks from a verified, uncompressed matrix.
 
-Discovery adds `--peer-threshold` to `expand` and `place`. The default
-keeps the existing queue order. Adaptive Kinship supports first-degree
-review for nominated pairs. Its older three-file input warns when the
-archive lacks a marker digest. Genetic Kinship uses the same calculation
-for both sensitivity sweeps in its experimental phase review. Rebuild
-Adaptive Kinship checkpoints and profile validation fits after upgrading.
+The nine commands in `source/tools/README.md` run from the extracted
+`source/` directory. The wheels omit these tools. For cohort selection
+with reviewed dates, use `python3 -B -m tools.select_cohort graph` with
+`--date-source birth` or `--date-source burial` and `--dates FILE`.
+Keep a pinned checkout for studies that verify script hashes.
 
 ## Install the toolkit
 
@@ -33,9 +32,9 @@ local wheels in a new environment.
 sha256sum -c SHA256SUMS
 python3 -m venv .venv
 . .venv/bin/activate
-python3 -m pip install packages/genetic_network_discovery-0.9.0-py3-none-any.whl \
-    packages/genetic_kinship-0.2.6-py3-none-any.whl \
-    packages/adaptive_kinship-0.5.0-py3-none-any.whl
+python3 -m pip install packages/genetic_network_discovery-0.10.0-py3-none-any.whl \
+    packages/genetic_kinship-0.2.7-py3-none-any.whl \
+    packages/adaptive_kinship-0.6.0-py3-none-any.whl
 python3 -m pip check
 genetic-network --version
 genetic-network-pedigrees --version
@@ -54,7 +53,7 @@ installation environment supplies the third-party binaries.
 
 For a source checkout, run `python3 -m pip install . ./genetic_kinship ./adaptive_kinship`
 at the repository root. The `network` and `kinship` extras select
-versions with registry checks and parental reconstruction. The numerical
+compatible versions for joint family fits with reviewed dates. The numerical
 array interfaces still work without Discovery.
 
 ## Review two first-degree pairs
@@ -106,8 +105,9 @@ when resuming pending work. Installing or running Kinship cannot add a link
 or issue a network request.
 
 Adaptive Kinship records a new implementation digest with this release.
-Use the original package version to replay older results. Start a fresh
-background checkpoint directory when upgrading.
+Use the original source revision and numerical environment to replay
+older results. Start fresh background checkpoints and profile validation
+fits when upgrading.
 
 The [backward search comparison](https://github.com/dgoldman0/adna-cross-site-kinship/tree/4f9a783bc6b0436f9ee9f1be7d7a84d3b447c447/19_backward_snowball)
 recovered 1,094 participant–burial pairs with the experimental ordering

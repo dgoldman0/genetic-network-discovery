@@ -1,7 +1,7 @@
 """Single-allele pedigree inference, independent of network search."""
 from tempfile import TemporaryDirectory
 
-__version__ = "0.2.6"
+__version__ = "0.2.7"
 
 
 def fit_trio(data, models=None):
