@@ -9,6 +9,7 @@ import unittest
 
 from genetic_network.journal import snapshot
 from genetic_network.lineages import read, report
+from genetic_network.lineages.evidence import Tree
 from genetic_network.model import Panel, decode, encode
 from genetic_network.placement import placements
 from genetic_network.workflow import run
@@ -59,6 +60,14 @@ class LineageSearchTest(unittest.TestCase):
 
     def search(self, *rows, start="D", **options):
         return report(self.panel, [self.header, *rows], start=start, **options)
+
+    def test_lookup_preserves_branch_qualifiers(self):
+        reference = Tree(tree("mt", parents={"R": None, "R1": "R", "R1+5": "R1"},
+                              aliases={"old": "R1+5"}))
+        self.assertEqual(reference.path("R1+5"), ["R1+5", "R1", "R"])
+        self.assertEqual(reference.path("old"), reference.path("R1+5"))
+        self.assertEqual(reference.path("R1+6"), [])
+        self.assertEqual(reference.path("R1(xR1+5)"), [])
 
     def test_isolated_people_in_either_system(self):
         for system in ("Y", "mt"):

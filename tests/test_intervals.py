@@ -86,6 +86,15 @@ class TestIntervals(unittest.TestCase):
                      "Pass with warning", "identity hold on pairwise check", "new term"):
             self.assertEqual(review_class(note), "other")
 
+    def test_archived_roster_retains_identity_holds_before_review_filter(self):
+        source = self.release()
+        index, identity = source.screen(self.roster)
+        admitted = {self.roster[i]["genetic_id"] for i in identity.indices}
+        self.assertEqual(admitted, set("CDEFGH"))
+        self.assertEqual({m.link.ref for m in source.measured(admitted)},
+                         {"one/CD", "one/CE", "one/EF", "two/GH"})
+        self.assertEqual({m.link.ref for m in source.measured(index)}, {"one/CD"})
+
     def test_source_span_and_wider_candidate_remain_distinct(self):
         source = self.release()
         index, _ = source.screen(self.roster)

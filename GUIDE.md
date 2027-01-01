@@ -83,6 +83,34 @@ adaptive-kinship background --roster "$bundle/panel.tsv" --archive "$bundle/pane
 | `work/stability/pairs.tsv` | Check whether the same interval recurs across marker selections. Use `draws.tsv` and `tracks.tsv` to see how its position changes. |
 | `work/background/pairs.tsv` | Compare the signal with matched pairs. A high rank among few suitable comparisons gives limited evidence. |
 
+### Find the stretch shared by several scans
+
+Choose two or more scans of one pair and verify that they use the same
+genome build and genetic map. Supply one list per scan, with each interval
+given as a chromosome number and two positions in centimorgans (cM).
+This example asks where three scans agree for at least 18 cM.
+
+```python
+from adaptive_kinship.regional_segments import intersect_tracks
+
+tracks = [
+    [(2, 3, 27), (5, 2, 22)],
+    [(2, 5, 25), (5, 7, 23)],
+    [(2, 6, 24), (5, 10, 25)],
+]
+print(intersect_tracks(tracks, minimum=18))
+```
+
+The result is `[(2, 6, 24)]`. On chromosome 5 the common stretch runs
+from 10 to 22 cM, so it falls short. Choose a positive minimum for your
+comparison. This leaves the screen and stability rules unchanged.
+
+Use consistent numeric types across scans. The function checks lengths
+and returns endpoints without rounding. It keeps each qualifying
+combination of intervals, so merge overlapping results before summing
+total coverage. Scans of the same data test repeatability and can share
+the same sources of error.
+
 ### Review a first-degree pair
 
 Use the [first-degree review](adaptive_kinship/README.md#compare-full-siblings-with-a-parent-and-child)
@@ -359,6 +387,16 @@ routes remain when every step must pass the same checks.
 
 ### Find overlapping regions and changes of partner
 
+For published windows in a registry, use
+[`IntervalRelease`](INTERVALS.md#identify-people-and-measurements) to
+read measured links separately from the candidates that led to them.
+Its `screen` method returns the analysis index and the identity decisions.
+For a replay, check the original study's roster and review rules against
+both outputs. The default index admits only primary profiles with review
+class `none`. Keep identity holds in force when applying the study's rules.
+
+To find overlaps among measured links in a portable panel, run
+
 ```sh
 python3 -B -m genetic_network.loci "$panel" --out work/loci
 ```
@@ -395,6 +433,25 @@ to compare labels on a reviewed reference tree. A shared branch alone
 cannot establish relationship degree or age. For [family checks](LINEAGE_SEARCH.md#test-a-family)
 and [cohort extraction](LINEAGE_SEARCH.md#extracting-a-standalone-cohort-from-a-merged-release),
 keep the evidence bound to the correct panel digest.
+
+To check an individual label, use the full tree for its reference version.
+A tree restricted to projected observations can omit other branches.
+In the example file, `Old` is an explicit alias for `Y1`.
+
+```python
+from genetic_network.lineages import read
+from genetic_network.lineages.evidence import Tree
+
+rows = read("examples/lineages/east-calls.jsonl")
+trees = [Tree(row) for row in rows if row["kind"] == "tree"]
+tree, = [t for t in trees if t.key == ("Y", "Example", "1")]
+print(tree.path("Old"))
+```
+
+The path `['Y1', 'Y0']` starts at the named branch and ends at the root.
+An empty path leaves the label unresolved. Keep suffixes and exclusions
+with the reported label and compare each person's path when changing
+readers. The same set of branches can describe different assignments.
 
 ## Compare family histories and chromosome copies
 
