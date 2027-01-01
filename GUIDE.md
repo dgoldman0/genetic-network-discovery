@@ -370,6 +370,10 @@ where a person's match with one partner overlaps or ends near the start
 of a match with another. The [breakpoint review](BREAKPOINTS.md) tests
 alternative explanations using marker observations.
 
+**Can both partners share the same copy?** In [medieval Erfurt](https://github.com/dgoldman0/jewish-genetics/tree/main/erfurt_family/22_erfurt_grave44), two matches to the woman in grave 45 overlapped for 9.35 centimorgans on chromosome 5. The men in graves 44 and 50 had opposing inferred homozygotes at 26 sites. The woman's inferred genotypes could accommodate both on opposite copies. Original reads from both males covered four of those sites and supported the differences. The other positions depend more heavily on inference.
+
+Use [`genetic-kinship copies`](#compare-family-histories-and-chromosome-copies) with the observed markers to compare single and opposite copies. Include a gap or a change of partner when testing boundaries. Keep the inference conditional where coverage cannot distinguish the alternatives. The Erfurt comparison used its own read checks.
+
 ### Search Y-chromosome and mitochondrial lineages
 
 The [lineage search](LINEAGE_SEARCH.md) compares branches directly,
@@ -421,6 +425,8 @@ uses two contributors and the child's flanking observations to predict
 the child's recorded allele. The [synthetic example](examples/reconstruct_parent.py)
 shows how to hold the prediction targets fixed while varying which
 markers inform the fit.
+
+For a family spanning several generations, first [check feasible dates](PEDIGREES.md#which-years-can-fit-together) with the release-specific `--dates` file. Then ask whether a joint fit to one sampled allele per person and marker distinguishes the surviving histories. Compare the all-marker and transversion results and repeat the fit leaving out each chromosome. A third relative can distinguish alternatives without adding a new pair. In [the Alaska trio review](https://github.com/dgoldman0/genetic-networks/blob/main/GUIDE.md#check-the-relationship-between-two-people), the relationship constraints alone leave just one of 70 templates. Report that restriction separately from any preference measured in the genotypes.
 
 ### Check what another relative adds
 
