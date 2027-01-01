@@ -367,12 +367,14 @@ The [locus inventory](LOCI.md) lists groups whose pairwise comparisons
 all support a common interval. Use `--region CHROM FIRST_BP LAST_BP` to
 focus on a physical range. Add `--junctions MAX_GAP_CM` to find places
 where a person's match with one partner overlaps or ends near the start
-of a match with another. The [breakpoint review](BREAKPOINTS.md) tests
-alternative explanations using marker observations.
+of a match with another.
 
-**Can both partners share the same copy?** In [medieval Erfurt](https://github.com/dgoldman0/jewish-genetics/tree/main/erfurt_family/22_erfurt_grave44), two matches to the woman in grave 45 overlapped for 9.35 centimorgans on chromosome 5. The men in graves 44 and 50 had opposing inferred homozygotes at 26 sites. The woman's inferred genotypes could accommodate both on opposite copies. Original reads from both males covered four of those sites and supported the differences. The other positions depend more heavily on inference.
-
-Use [`genetic-kinship copies`](#compare-family-histories-and-chromosome-copies) with the observed markers to compare single and opposite copies. Include a gap or a change of partner when testing boundaries. Keep the inference conditional where coverage cannot distinguish the alternatives. The Erfurt comparison used its own read checks.
+For an overlap, pass the locus inventory and group ID to
+[`genetic-kinship copies`](genetic_kinship/README.md#compare-local-chromosome-copies)
+with the ordered marker observations. Compare the scores for sharing
+one copy and for sharing opposite copies. To locate a change of partner,
+use the [breakpoint review](BREAKPOINTS.md) to compare a switch with
+a gap, an overlap or continued sharing.
 
 ### Search Y-chromosome and mitochondrial lineages
 
@@ -411,8 +413,12 @@ Pair scores and interval coordinates alone cannot reconstruct them.
 | [`genetic-kinship copies`](genetic_kinship/README.md#compare-local-chromosome-copies) | Which assignments of chromosome copies explain an overlap? |
 | [`genetic-kinship breakpoints`](genetic_kinship/README.md#review-a-change-of-partner) | Does the evidence favor a change of partner, a gap, an overlap or continued sharing? |
 
-Compare the leading histories across marker selections and chromosome
-omissions. The [synthetic family studies](applications/complex_kinship/README.md)
+For a trio, use the panel's [reviewed date file](PEDIGREES.md#which-years-can-fit-together)
+with `genetic-kinship network --dates FILE`. Check which histories fit
+the dates and family records before comparing their marker scores.
+If a single history survives those constraints, the constraints alone
+explain its rank. Where several survive, compare their scores across
+marker selections and chromosome omissions. The [synthetic family studies](applications/complex_kinship/README.md)
 and [paired comparison](applications/complex_kinship/fifth_relative/README.md)
 illustrate how to [report close alternatives](genetic_kinship/README.md#read-an-uncertain-comparison).
 For a supplied window, the experimental [local phase review](genetic_kinship/README.md#local-phase-review-experimental)
@@ -425,8 +431,6 @@ uses two contributors and the child's flanking observations to predict
 the child's recorded allele. The [synthetic example](examples/reconstruct_parent.py)
 shows how to hold the prediction targets fixed while varying which
 markers inform the fit.
-
-For a family spanning several generations, first [check feasible dates](PEDIGREES.md#which-years-can-fit-together) with the release-specific `--dates` file. Then ask whether a joint fit to one sampled allele per person and marker distinguishes the surviving histories. Compare the all-marker and transversion results and repeat the fit leaving out each chromosome. A third relative can distinguish alternatives without adding a new pair. In [the Alaska trio review](https://github.com/dgoldman0/genetic-networks/blob/main/GUIDE.md#check-the-relationship-between-two-people), the relationship constraints alone leave just one of 70 templates. Report that restriction separately from any preference measured in the genotypes.
 
 ### Check what another relative adds
 

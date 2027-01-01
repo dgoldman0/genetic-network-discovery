@@ -201,6 +201,13 @@ expected mismatches in the third. The rank-`k` model and median absolute
 deviation calibration produce `prescreen_leads.tsv`, `calibration.tsv` and
 a reusable `embedding.npz` for `stage2_validate.py`.
 
+Review `identity_audit.tsv` before choosing your reference set. For
+each possible duplicate, compare marker overlap and mismatches with
+local peers, then check the source package, assay, skeletal identifier,
+sex and lineage records. Keep unresolved pairs out of the reference
+and evaluation sets. Record repeated assays of one person separately
+from exclusions of close relatives.
+
 Use `--basis-col COL=VAL` or `--basis-ids` (a plain ID list or TSV such as
 `cohort_members.tsv`) to fit each fold on a reference subset. The prescreener
 projects the remaining profiles onto those axes by damped Nyström extension.
@@ -450,15 +457,6 @@ python3 -B -m tools.format_network ancibd-screens \
   --match-master-id --min-cm 8 --min-snp-density 220 \
   --out work/ancibd_screens
 ```
-
-## Before dropping a repeated sample
-
-Keep the package, assay, skeletal identifier and reported relationship through the first comparison. On a harmonized map, compare the proposed repeats across all 22 autosomes both within and between sources. Check overlap, mismatch relative to local peers, sex and lineage calls in both records. Review unexpected matches as well as declared duplicates. A Poseidon `Relation_To` entry alone cannot identify which assay to retain. Keep unresolved identities out of both the evaluation and the reference set.
-
-Two public studies illustrate why the comparison unit matters.
-
-* In [the modern comparison panel](https://github.com/dgoldman0/adna-cross-site-kinship/tree/main/70_non_european_mesoscale), screening 3,282 modern `.DG` records on 120,000 transversions removed 139 technical replicates. Excluding 22 relatives for a population analysis left 3,121 people. Retain the distinction when preparing a family analysis.
-* In [the 41-panel sibling review](https://github.com/dgoldman0/adna-cross-site-kinship/tree/main/67_unannotated_pedigrees), pairs had to show substantial sharing of both copies on all markers and again on transversions. Among pairs with comparable mitochondrial calls, 6 of 34 in the Gretzinger series and 16 of 98 in the Wang–Hofmanová series disagreed, against 1 of 255 elsewhere. Another 7, 6 and 71 pairs respectively lacked a comparison. Check both lineage records before using a mismatch to orient a parent. Selection on autosomal evidence and reuse of siblings within families preclude estimating an archive-wide error rate from these fractions.
 
 ## Guardrails
 
