@@ -83,6 +83,36 @@ adaptive-kinship background --roster "$bundle/panel.tsv" --archive "$bundle/pane
 | `work/stability/pairs.tsv` | Check whether the same interval recurs across marker selections. Use `draws.tsv` and `tracks.tsv` to see how its position changes. |
 | `work/background/pairs.tsv` | Compare the signal with matched pairs. A high rank among few suitable comparisons gives limited evidence. |
 
+### Pack genotype rows
+
+If your calls already follow the roster and marker file, use
+`pack_dosage` to create the `packed_mat` array for `panel.npz`. Supply a
+nonempty NumPy `uint8` matrix with one row per assay and one column per
+marker. Codes 0, 1 and 2 count copies of the same allele at a given site.
+Use 3 for missing calls.
+
+```python
+import numpy as np
+from adaptive_kinship.packed import pack_dosage, unpack_dosage
+
+calls = np.array([[0, 1, 2, 3, 2], [3, 2, 1, 0, 0]], dtype=np.uint8)
+packed = pack_dosage(calls)
+print(packed.tolist())
+rows, markers = calls.shape
+decoded = unpack_dosage(packed, np.arange(rows), np.arange(markers))
+np.testing.assert_array_equal(decoded, calls)
+```
+
+The result is `[[27, 191], [228, 63]]`. The first byte holds four calls,
+starting with the high two bits. The second holds the fifth call and
+three unused slots filled with 3. Decode only the columns present in
+the map. Repacking can change unused bits, so retain the source bytes
+if you need an exact copy.
+
+Before saving the [panel](adaptive_kinship/README.md#prepare-the-panel),
+check the assay IDs, marker order and allele orientation against your
+inputs. Store the IDs and marker file digest alongside `packed_mat`.
+
 ### Find the stretch shared by several scans
 
 Choose two or more scans of one pair and verify that they use the same

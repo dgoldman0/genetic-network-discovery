@@ -130,10 +130,12 @@ costs and checks against the previous CPU implementation.
 * The NumPy archive contains a Unicode vector `genetic_id` in roster order
   and a two-dimensional `uint8` array `packed_mat` with one row per assay.
   Each byte stores four genotypes in marker order, high bits first. Values
-  0, 1 and 2 count copies of one allele. Use 3 for a missing genotype and
-  pad the final byte. Include a scalar string `snp_sha256` to bind the
-  archive to the marker file. Without it, the loader can check the width
-  but cannot verify marker identity. Pickle loading is disabled.
+  0, 1 and 2 count copies of one allele. Use 3 for a missing genotype.
+  For an aligned matrix, [`pack_dosage`](https://github.com/dgoldman0/genetic-network-discovery/blob/main/GUIDE.md#pack-genotype-rows)
+  preserves row and marker order and pads the final byte with 3.
+  Include a scalar string `snp_sha256` to bind the archive to the marker
+  file. Without it, the loader can check the width but cannot verify
+  marker identity. Pickle loading is disabled.
 * Use an ordered GRCh37 marker file. Each line contains the marker ID,
   numeric chromosome, genetic position in Morgans, base position and the
   two alleles, separated by whitespace. Include all sites in packing order.

@@ -1,4 +1,4 @@
-"""Random access to two-bit panels without estimating cohort-wide frequencies."""
+"""Pack and read two-bit genotype rows without estimating cohort-wide frequencies."""
 from collections import defaultdict
 import math
 from pathlib import Path
@@ -6,6 +6,27 @@ from pathlib import Path
 import numpy as np
 
 from .bundle import digest, read, read_archive
+
+
+def pack_dosage(calls):
+    """Pack a nonempty uint8 sample-by-marker matrix, four calls per byte.
+
+    Preserve row and marker order. Codes 0, 1 and 2 are dosages, 3 is missing.
+    Put the first call in the high two bits. Fill spare slots with 3. The caller
+    retains the marker count, map and roster separately.
+    """
+    if (not isinstance(calls, np.ndarray) or np.ma.isMaskedArray(calls)
+            or calls.ndim != 2 or not calls.size or calls.dtype != np.uint8
+            or calls.max() > 3):
+        raise ValueError("Expected a nonempty uint8 matrix of codes 0 to 3")
+    n, width = calls.shape
+    packed = np.full((n, (width + 3) // 4), 255, dtype=np.uint8)
+    for offset, shift in enumerate((6, 4, 2, 0)):
+        values = calls[:, offset::4]
+        target = packed[:, :values.shape[1]]
+        target &= 255 ^ (3 << shift)
+        target |= values << shift
+    return packed
 
 
 def unpack_dosage(packed, rows, cols):
