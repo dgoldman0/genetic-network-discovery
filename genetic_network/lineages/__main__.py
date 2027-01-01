@@ -21,7 +21,9 @@ def main():
     query.add_argument("--trio", nargs=3, metavar=("A", "B", "C"), help="review historical pedigrees")
     query.add_argument("--sweep", action="store_true", help="enumerate compatible pairs across the panel")
     cli.add_argument("--system", choices=SYSTEMS, help="default: both systems")
-    cli.add_argument("--backward", action="store_true", help="equal or earlier historical means only")
+    cli.add_argument("--backward", action="store_true", help="search for potentially earlier historical people")
+    cli.add_argument("--backward-by", choices=("mean", "birth", "burial"), default="mean",
+                     help="panel means (default) or possible order using inclusive calendar bounds")
     cli.add_argument("--labels-only", action="store_true", help="compare reported text without tree inference")
     cli.add_argument("--max-gap", type=int, help="maximum calendar birth-range gap in years (--sweep only)")
     cli.add_argument("--exact-only", action="store_true", help="retain exact branch/label matches only (--sweep only)")
@@ -37,6 +39,7 @@ def main():
     cli.add_argument("--out", type=Path, required=True, help="new directory for the report")
     args = cli.parse_args()
     try:
+        require(args.backward or args.backward_by == "mean", "--backward-by requires --backward")
         sources = {}
         for name, panel, calls in args.source:
             require(name not in sources, "Repeated source panel")
@@ -60,7 +63,7 @@ def main():
                     "--max-gap, --exact-only and --cross-panel require --sweep")
             tables = report(Panel.read(args.panel), read(args.lineages), start=args.start, trio=args.trio,
                             projection=read(args.projection) if args.projection else None,
-                            sources=sources, system=args.system, backward=args.backward,
+                            sources=sources, system=args.system, backward=args.backward, backward_by=args.backward_by,
                             labels_only=args.labels_only, records=read(args.evidence) if args.evidence else (),
                             dates=read_dates(args.dates), state=args.state, hide=args.hide)
             export(tables, args.out)

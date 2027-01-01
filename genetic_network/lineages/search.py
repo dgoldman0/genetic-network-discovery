@@ -2,7 +2,7 @@
 from collections import defaultdict
 from itertools import combinations, product
 
-from ..chronology import calendar
+from ..chronology import calendar, date_intervals
 from ..model import encode, require
 from ..pedigrees.search import Layer
 from ..reconsider import pair
@@ -16,7 +16,7 @@ CALL = "person system id method tree version branch resolution support source_sh
 OBSERVATION = CALL + ["flags", "markers", "origins", "key"]
 
 
-def scope(panel, evidence, systems, start, trio, backward, blocked):
+def scope(panel, evidence, systems, start, trio, backward, blocked, bounds=None):
     require((start is None) != (trio is None), "Choose a starting person or a trio")
     if trio is not None:
         require(not backward and len(trio) == len(set(trio)) == 3
@@ -31,7 +31,11 @@ def scope(panel, evidence, systems, start, trio, backward, blocked):
     require(available, "No starting observation in the selected system")
     candidates = {x for x, s in evidence.calls if s in available and x != start
                   and pair(start, x) not in blocked}
-    if backward:
+    if bounds is not None:
+        require(start in panel.modern or start in bounds, "Unknown starting date")
+        candidates = {x for x in candidates if x in bounds
+                      and (start in panel.modern or bounds[x][0] <= bounds[start][1])}
+    elif backward:
         candidates = {x for x in candidates if x in panel.years
                       and (start in panel.modern or panel.years[x] <= panel.years[start])}
     ordered = sorted(candidates)
@@ -175,7 +179,7 @@ def context(layer, pairs, blocked, eligible):
     return [rows[k] for k in sorted(rows)]
 
 
-def report(panel, lineages, *, start=None, trio=None, system=None, backward=False,
+def report(panel, lineages, *, start=None, trio=None, system=None, backward=False, backward_by="mean",
            labels_only=False, sources=None, records=(), dates=(), hide=(), state=None, projection=None):
     """Return tables for one direct search or historical trio, without issuing work."""
     require(system is None or system in SYSTEMS, "Unknown lineage system")
@@ -187,7 +191,11 @@ def report(panel, lineages, *, start=None, trio=None, system=None, backward=Fals
     layer = Layer(panel, records, state)
     hidden = {check_pair(evidence.people, a, b) for a, b in hide}
     blocked = hidden | evidence.holds | {k for k in layer.evidence if layer.held(k)}
-    people, pairs = scope(panel, evidence, systems, start, trio, backward, blocked)
+    require(backward or backward_by == "mean", "Specify backward search for date ordering")
+    bounds = None
+    if backward_by != "mean":
+        bounds = date_intervals(panel.people, layer.births, dates, panel.digest, backward_by)
+    people, pairs = scope(panel, evidence, systems, start, trio, backward, blocked, bounds)
     times, audit = calendar(panel.people, layer.births, dates, panel.digest)
     observations = list(observation_rows(evidence, people, systems))
     results, findings, replicates = comparisons(evidence, people, pairs, systems, labels_only, layer)
@@ -202,6 +210,8 @@ def report(panel, lineages, *, start=None, trio=None, system=None, backward=Fals
                    trees_sha256=digest(sorted(evidence.tree_rows.values(), key=encode)),
                    evidence_sha256=digest(sorted(records, key=encode)),
                    dates_sha256=digest(sorted(dates, key=encode)))
+    if bounds is not None:
+        summary.update(backward_by=backward_by)
     tables = {
         "summary": ([summary], None),
         "people": (list(person_rows(panel, layer, times, audit, people)), None),
@@ -245,4 +255,7 @@ def report(panel, lineages, *, start=None, trio=None, system=None, backward=Fals
                        challenged_models=sum(r["status"] == "challenged" for r in models))
         tables["models"] = (models, None)
         tables["transmissions"] = (paths, None)
+    if bounds is not None:
+        for row in tables["people"][0]:
+            row["order_early"], row["order_late"] = bounds.get(row["person"], (None, None))
     return tables

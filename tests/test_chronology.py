@@ -46,6 +46,35 @@ class CalendarTests(unittest.TestCase):
             calendar(p,dates=[r,r],release="id")
         self.assertEqual(calendar(p,dates=[r],release="id")[0]["A"],Birth(868,1,3))
 
+    def test_reviewed_bounds_keep_calendar_units_and_identity_checks(self):
+        from genetic_network.chronology import date_intervals
+        p = panel("AB BC")
+        records = [observation(p, x, year) for x, year in zip("ABC", [1200, 1220, 1240])]
+        change = dict(person="C", release=p.digest, source="revised", kind="burial",
+                      early=-950, late=-900, age_min=10, age_max=20)
+        hold = dict(change, person="B", kind="hold")
+        birth = dict(change, person="A", kind="birth", age_min=0, age_max=0)
+        layer = Layer(p, records)
+        def bounds(kind):
+            return date_intervals(p.people, layer.births, [change, hold, birth], p.digest, kind)
+        self.assertEqual(bounds("birth")["C"], (-970, -910))
+        self.assertEqual(bounds("burial")["C"], (-950, -900))
+        self.assertNotIn("A", bounds("burial"))
+        self.assertNotIn("B", bounds("birth"))
+        self.assertNotIn("B", bounds("burial"))
+        original = layer.inspect("ABC")[1]
+        updated = layer.inspect("ABC", dates=[change])[1]
+        self.assertTrue(any(r["feasible"] for r in original))
+        self.assertEqual({r["model"] for r in updated if r["feasible"]},
+                         {"unrelated", "onlyAB_1", "siblingsAB"})
+        self.assertEqual(layer.inspect("ABC")[1], original)
+        with self.assertRaisesRegex(ValueError, "Different calendar"):
+            layer.inspect("ABC", dates=[dict(change, release="other")])
+        blocked = dict(kind="arm", evidence="hold", release=p.digest, source="test", a="A", b="C",
+                       parent="unknown", copy="unknown", markers=None, detection=None)
+        with self.assertRaisesRegex(ValueError, "Identity hold"):
+            Layer(p, records+[blocked]).inspect("ABC", dates=[change])
+
     def test_conditional_calendar(self):
         a,b = Birth(0,1),Birth(0,61)
         self.assertEqual(chain_mass((a,b),(forward(),)), Fraction(49,61))

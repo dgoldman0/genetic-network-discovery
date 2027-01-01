@@ -272,7 +272,13 @@ def build_universe(
     return ids, attrs, panels_by_id
 
 
+# Input metadata columns have string keys and cannot override the selected calendar.
+_CALENDAR_INTERVAL = object()
+
+
 def _row_date_interval(rec: dict) -> tuple[float, float] | None:
+    if _CALENDAR_INTERVAL in rec:
+        return rec[_CALENDAR_INTERVAL]
     for lo_k, hi_k in (
         ("early_ce", "late_ce"),
         ("date_early", "date_late"),
@@ -1063,6 +1069,25 @@ def run_cohort(args: argparse.Namespace) -> int:
         graph_topo=graph_topo,
     )
 
+    source = getattr(args, "date_source", "legacy")
+    date_path = getattr(args, "dates", None)
+    if date_path and source == "legacy":
+        raise ValueError("Use --date-source birth or burial with --dates")
+    if source != "legacy":
+        if graph is None:
+            raise ValueError("Calendar bounds require a panel or registry")
+        from genetic_network.chronology import date_intervals, read_dates
+        birth_rows = [r for r in ped_records or () if r["kind"] == "birth"]
+        by_person = {r["person"]: r for r in birth_rows}
+        if len(by_person) != len(birth_rows):
+            raise ValueError("Repeated birth row")
+        dates = read_dates(date_path)
+        if date_path and not dates:
+            raise ValueError("Empty calendar file")
+        bounds = date_intervals(graph["people_by_id"], by_person, dates, graph["digest"], source)
+        for pid, rec in attrs.items():
+            rec[_CALENDAR_INTERVAL] = bounds.get(pid)
+
     root_spec_paths = frozenset({Path(args.spec).resolve()}) if args.spec != "-" else frozenset()
     sel = select_members(
         spec,
@@ -1100,6 +1125,13 @@ def run_cohort(args: argparse.Namespace) -> int:
             note=f"universe={sel['universe_count']} excluded={sel['excluded_count']}{comp_note}",
         ),
     ]
+    if source != "legacy":
+        manifest.append(dict(kind="input", name="date_overlap", count=str(len(bounds)),
+                             sha256=file_sha256(date_path) if date_path else "",
+                             note=f"source={source} overrides={len(dates)}"))
+        if ped_p is not None:
+            manifest.append(dict(kind="input", name="pedigrees", count=str(len(birth_rows)),
+                                 sha256=file_sha256(ped_p), note="birth records"))
     manifest.extend(sel["exclude_provenance"])
     for st in sel["role_stats"]:
         manifest.append(
@@ -1153,6 +1185,15 @@ def run_cohort(args: argparse.Namespace) -> int:
             )
         )
 
+        if date_path:
+            digest = next(r["sha256"] for r in manifest if r["name"] == "panel.jsonl")
+            retained = [dict(r, release=digest) for r in dates if r["person"] in sel["selected_set"]]
+            if retained:
+                path = args.out / "date_overrides.tsv"
+                _write_tsv(path, retained, list(dates[0]))
+                manifest.append(dict(kind="output", name=path.name, count=str(len(retained)),
+                                     sha256=file_sha256(path), note="reviewed calendar rows"))
+
     if emb is not None:
         manifest.append(
             dict(kind="input", name="embedding", count=str(len(emb["gids"])), sha256=emb["sha256"], note="")
@@ -1203,6 +1244,9 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--spec", required=True, help="Path to cohort_schema: 1 JSON spec (or '-' for stdin)")
         p.add_argument("--complement", action="store_true",
                        help="Select the complement of the spec's roles within the non-excluded universe")
+        p.add_argument("--date-source", choices=("legacy", "birth", "burial"), default="legacy",
+                       help="choose the bounds used by date_overlap")
+        p.add_argument("--dates", type=Path, help="reviewed calendar TSV bound to the input graph")
         p.add_argument("--metadata", type=Path, help="Optional extra metadata TSV keyed by genetic_id/id")
         p.add_argument("--membership", type=Path, help="Optional genetic-networks membership.tsv for panel filters")
         p.add_argument("--embedding", type=Path, help="Optional prescreen_global.py embedding.npz for neighbors selectors")

@@ -98,6 +98,14 @@ also block the comparison. Check the roles, sex and date columns in
 The path diagnostic withholds directions, ages and sex. A preferred history
 can contradict the records.
 
+In a matched source checkout, add `--dates FILE` to `network` to apply
+[reviewed calendar bounds](https://github.com/dgoldman0/genetic-network-discovery/blob/main/PEDIGREES.md#which-years-can-fit-together)
+to the ordered or unordered trio. The summary records the digest of the
+parsed rows. This choice can change which histories remain feasible and
+which of them scores highest. It leaves the DNA likelihoods, observed roles,
+identity holds and path diagnostic intact. An unknown birth year adds no
+constraint. Omitting the file reproduces the original pedigree-only filter.
+
 ## When any of the three people could be in the middle
 
 For a cluster without an established order, install the network extra and run

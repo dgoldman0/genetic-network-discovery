@@ -182,6 +182,15 @@ The original `models.tsv` and `feasible` summary use the original evidence.
 The separate `dated_feasible` count also applies the calendar data. A high
 compatibility mass can result from a permissive model.
 
+When selecting people, [the cohort tool](tools/README.md) accepts
+`--date-source birth` or `--date-source burial`. For a
+[backward lineage search](LINEAGE_SEARCH.md), choose `--backward-by birth`
+or `--backward-by burial`. Both use `--dates FILE` for amendments. These
+options preserve the difference between a burial interval and birth years
+inferred from age at death. The [joint network fit](genetic_kinship/README.md)
+can apply the same file to pedigree feasibility. In the pedigree command
+itself, the original model table and the dated trio table remain separate.
+
 ## Compare two disconnected groups
 
 Supply one person on each side and a complete rectangle of external measurements.

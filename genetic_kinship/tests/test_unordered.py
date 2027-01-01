@@ -71,6 +71,13 @@ class Unordered(unittest.TestCase):
         tables = unordered(panel, [arm, birth, dict(birth, person="A", early=925, late=930)],
                            ids, example(), meta)
         feasible = {r["model"] for r in tables["models"][0] if r["feasible"]}
+        change = dict(person="C", release=panel.digest, kind="burial", early=1200, late=1200,
+                      age_min=10, age_max=20, source="new dating")
+        revised = unordered(panel, [arm, birth, dict(birth, person="A", early=925, late=930)],
+                            ids, example(), meta, dates=[change])
+        self.assertEqual(tables["scores"], revised["scores"])
+        self.assertEqual(revised["summary"][0][0]["feasible"], 0)
+        self.assertIn("dates_sha256", revised["summary"][0][0])
         self.assertIn("ABC/onlyCA_1", feasible)
         self.assertNotIn("ABC/onlyAC_1", feasible)
         self.assertNotIn("ABC/separate_1_1", feasible)

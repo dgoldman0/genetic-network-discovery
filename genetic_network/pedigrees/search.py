@@ -3,6 +3,7 @@ from collections import defaultdict
 from hashlib import sha256
 from itertools import combinations, product
 
+from ..chronology import date_intervals
 from ..journal import snapshot
 from ..model import encode, label, number, require
 from ..reconsider import pair
@@ -136,12 +137,16 @@ class Layer:
                 last = score
             yield dict(rank=rank, **data)
 
-    def inspect(self, ids):
+    def inspect(self, ids, *, dates=()):
         require(len(set(ids)) == len(ids) == 3 and set(ids) <= self.people, "Invalid trio")
         a,b,c = ids
         require(self.candidate(a,b,c) is not None, "Identity hold")
         roles = dict(zip(ids, ROLES))
-        births = {roles[k]: (r["early"],r["late"]) for k,r in self.births.items() if k in roles}
+        if dates:
+            bounds = date_intervals(self.panel.people, self.births, dates, self.panel.digest, "birth")
+            births = {roles[k]: bounds[k] for k in roles if k in bounds}
+        else:
+            births = {roles[k]: (r["early"],r["late"]) for k,r in self.births.items() if k in roles}
         arms, pc, directions = [], [], []
         for side, k in (("AB",pair(a,b)), ("BC",pair(b,c))):
             row = self.evidence.get(k, {})
@@ -156,7 +161,7 @@ class Layer:
                     directions.append((roles[p],roles[next(x for x in k if x != p)]))
         models = []
         for family in families():
-            dates = family.feasible(births)
+            feasible_years = family.feasible(births)
             sex = {roles[x]: r.get("sex", "?") for x,r in self.births.items() if x in roles}
             compatible = all(len(pp) != 2 or sex.get(pp[0], "?") == "?" or
                              sex.get(pp[0]) != sex.get(pp[1]) for pp in family.parents().values())
@@ -164,18 +169,21 @@ class Layer:
             allowed = set(pc) <= edges and set(directions) <= set(family.edges)
             x,y,z = family.degrees()
             models.append(dict(model=family.name,degree_ab=x,degree_bc=y,degree_ac=z,
-                               dates=int(dates),roles=int(allowed),sex=int(compatible),feasible=int(dates and allowed and compatible)))
+                               dates=int(feasible_years), roles=int(allowed), sex=int(compatible),
+                               feasible=int(feasible_years and allowed and compatible)))
         return arms, models
 
 
-def report(panel, *, records=(), state=None, via=None, between=None, trio=None, hide=()):
+def report(panel, *, records=(), state=None, via=None, between=None, trio=None, hide=(), dates=()):
     records = list(records)
     hidden = list(hide)
     layer = Layer(panel, records, state, hidden)
     arms, models = [], []
+    dates = list(dates)
+    require(trio or not dates, "Only a trio has joint calendar constraints")
     if trio:
         require(via is None and between is None, "Choose a single search")
-        arms, models = layer.inspect(trio)
+        arms, models = layer.inspect(trio, dates=dates)
         _, data = layer.candidate(*trio)
         rows = [dict(rank=1, **data)]
     else:
@@ -185,5 +193,7 @@ def report(panel, *, records=(), state=None, via=None, between=None, trio=None, 
                    hidden=encode(hidden), query=encode(trio or between or via),
                    candidates=len(rows), feasible=sum(m["feasible"] for m in models),
                    possible_ac=encode(kinds))
+    if dates:
+        summary["dates_sha256"] = sha256(encode(dates).encode()).hexdigest()
     return {"summary": ([summary],None), "candidates": (rows,FIELDS),
             "arms": (arms,ARM), "models": (models,MODEL)}

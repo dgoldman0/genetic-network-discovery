@@ -138,6 +138,19 @@ mode for topology-only filtering—`link_degree`, `link_component_id`,
 `link_component_size`, `family_degree`, `family_component_id`,
 `family_component_size`, `map_id`, and `map_ids` are populated automatically.
 
+Use `--date-source birth --dates FILE` with a graph to apply reviewed
+[calendar rows](../PEDIGREES.md#which-years-can-fit-together) to `date_overlap`.
+Choose `burial` for explicit burial ranges. Birth-only amendments, held dates
+and missing bounds cannot satisfy a burial overlap. A held date concerns
+chronology. Identity exclusions still require the study's identity policy.
+Both modes check the source digest and leave the original fields intact.
+The manifest records the choice and input hashes. Graph subsets with retained
+amendments include `date_overrides.tsv` bound to the new panel. Pass it
+explicitly on reuse. Without a file these two modes read the panel and
+available pedigree records. The default `legacy` uses the original inclusive
+range columns, then the recorded mean, and takes no override file. Filters
+on named metadata columns always use their recorded values.
+
 In `graph` mode, extracted cohorts work on both standalone multi-panel
 registries (`source_networks` + standalone `lineages.jsonl`) and legacy
 union-mapping releases (`person.networks` + `--source` mappings): per-link

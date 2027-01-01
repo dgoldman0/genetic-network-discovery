@@ -84,6 +84,7 @@ def main(argv=None):
     network.add_argument("panel", type=Path)
     network.add_argument("--unordered", action="store_true",
                          help="Compare all three centres jointly, checking all recorded pairs")
+    network.add_argument("--dates", type=Path, help="Reviewed calendar TSV for joint trio feasibility")
     network.add_argument("--evidence", type=Path, help="Panel-bound family roles and birth records")
     copies = modes.add_parser("copies", help="Compare local sharing patterns on one or more intervals")
     copies.add_argument("panel", type=Path)

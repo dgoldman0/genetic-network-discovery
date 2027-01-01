@@ -192,13 +192,14 @@ def run_copies(args, data, meta):
     print(encode(summary))
 
 
-def unordered(panel, records, ids, data, meta):
+def unordered(panel, records, ids, data, meta, *, dates=()):
     """Review every pair. An unordered comparison has no masked endpoint."""
     layer = Layer(panel, records)
+    dates = list(dates)
     a, b, c = sorted(ids)
     checks = {}
     for order in ((a, b, c), (b, a, c), (a, c, b)):
-        _, models = layer.inspect(order)
+        _, models = layer.inspect(order, dates=dates) if dates else layer.inspect(order)
         checks[order] = {r["model"]: r for r in models}
     families_by_name = {f.name: f for f in families()}
     rows, selection = fit_unordered_trio(data, ids)
@@ -230,6 +231,8 @@ def unordered(panel, records, ids, data, meta):
     summary = dict(release=panel.digest, query=encode(sorted(ids)), unordered=1,
                    observations_sha256=meta["observations_sha256"], marker_stage=meta["marker_stage"],
                    **selection, models=len(models), feasible=len(allowed), joint_status="review_only")
+    if dates:
+        summary["dates_sha256"] = sha256(encode(dates).encode()).hexdigest()
     return dict(summary=([summary], None), models=(models, None), scores=(rows, None),
                 assessment=(assessments, None))
 
@@ -256,11 +259,18 @@ def run(args, data, meta, start):
     if meta["release"] != panel.digest or meta["assays"] != [panel.people[x]["assay"] for x in ids]:
         raise ValueError("Observation release, people or assays do not match the panel")
 
+    options = {}
+    if getattr(args, "dates", None):
+        from genetic_network.chronology import read_dates
+        dates = read_dates(args.dates)
+        if not dates:
+            raise ValueError("Empty calendar file")
+        options["dates"] = dates
     if args.unordered:
-        export(unordered(panel, records, ids, data, meta), args.out)
+        export(unordered(panel, records, ids, data, meta, **options), args.out)
         print("Unordered trio, review only")
         return
-    tables = report(panel, trio=args.trio, records=records, hide=[args.trio[::2]])
+    tables = report(panel, trio=args.trio, records=records, hide=[args.trio[::2]], **options)
     trio = dict(data, calls=data["calls"][:, start:start+3])
     rows, selection = fit_trio(trio, families())
     summary = tables["summary"][0][0]

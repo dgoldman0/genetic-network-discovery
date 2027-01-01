@@ -96,6 +96,19 @@ def calendar(people, births=None, dates=None, release=None):
     return times, audit
 
 
+def date_intervals(people, births, dates, release, source):
+    """Return supported inclusive bounds. Never invert birth data into burial dates."""
+    require(source in ("birth", "burial"), "Choose birth or burial bounds")
+    dates = list(dates)
+    times, audit = calendar(people, births if source == "birth" else {}, dates, release)
+    if source == "birth":
+        return {x: (t.first, t.last) for x, t in times.items() if t is not None}
+    revised = {r["person"]: (int(r["early"]), int(r["late"])) for r in dates
+               if r["kind"] == "burial"}
+    return {x: revised[x] if x in revised else calendar_bounds(people[x]["date"])
+            for x in people if audit[x][0] == "burial"}
+
+
 def read_dates(path):
     if not path:
         return []

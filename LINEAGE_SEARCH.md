@@ -38,6 +38,16 @@ people with an equal or earlier panel mean year. From a participant it
 considers all historical dates. The mean year determines eligibility
 for this search. A proposed parental direction needs separate evidence.
 
+For date corrections, use `--backward --backward-by burial --dates FILE`
+or choose `birth` to include ages at death. The [calendar reader](PEDIGREES.md#which-years-can-fit-together)
+checks the panel digest. A person qualifies if their earliest supported year
+is at or before the starting person's latest year. Overlap allows either
+order. An unknown historical starting year stops the search. Unknown targets
+are omitted, including from a modern start. `people.tsv` retains the original
+mean and reports the bounds used for ordering in `order_early` and `order_late`.
+With `--backward-by mean` (the default), overrides affect calendar diagnostics
+alone. A reviewed range supplies no new estimate of the mean.
+
 Read `groups.tsv` first. Each row lists distinct people whose direct
 comparisons agree with the starting evidence at the named resolution.
 Someone with several observations can appear at more than one resolution.

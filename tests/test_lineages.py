@@ -186,6 +186,22 @@ class LineageSearchTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 report(self.panel, [self.header, *rows], trio=("A","B","D"), **options)
 
+    def test_possible_order_differs_from_legacy_means(self):
+        row = dict(person="D", kind="burial", release=self.panel.digest, early=-900, late=-850,
+                   age_min=0, age_max=20, source="review")
+        dates = [row, dict(row, person="A", early=-850, late=-800),
+                 dict(row, person="B", early=-849, late=-840), dict(row, person="C", kind="hold")]
+        calls = [call(x) for x in "ABCDE"]
+        def search(**options):
+            return self.search(*calls, dates=dates, backward=True, **options)
+        self.assertEqual(set(by_target(search())), set("ABCE"))
+        self.assertEqual(set(by_target(search(backward_by="burial"))), {"A"})
+        self.assertEqual(set(by_target(search(backward_by="birth"))), {"A", "B"})
+        self.assertEqual(table(search(backward_by="burial"), "people")[0]["order_early"], -900)
+        self.assertFalse(by_target(search(backward_by="burial", hide=[("A","D")])))
+        with self.assertRaisesRegex(ValueError, "Unknown starting"):
+            search(start="E", backward_by="birth")
+
     def test_participants_and_backward_dates(self):
         panel = Panel(example())
         rows = [header(panel), *(call(x) for x in "XYZPN")]

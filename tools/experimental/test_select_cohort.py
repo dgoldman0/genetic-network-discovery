@@ -75,6 +75,42 @@ def _make_synthetic_bundle(
 
 
 class SelectCohortTests(unittest.TestCase):
+    def test_reviewed_cohort_and_subset_binding(self):
+        from genetic_network.chronology import read_dates
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "graph.jsonl"
+            records = [dict(kind="panel", name="example", schema=1, min_cm=4, build="test")]
+            records.extend(dict(kind="person", id=x, mean_ce=800, date="750-850 CE",
+                                assay=x, review="none", root=True, reserved=False) for x in "ABC")
+            source.write_text("".join(model_encode(r)+"\n" for r in records))
+            release = Panel.read(source).digest
+            dates = root / "dates.tsv"
+            dates.write_text("release\tperson\tkind\tearly\tlate\tage_min\tage_max\tsource\n"
+                             f"{release}\tA\tburial\t-800\t-700\t0\t100\ttest\n"
+                             f"{release}\tB\thold\tNA\tNA\tNA\tNA\ttest\n")
+            def run(name, year, *options):
+                spec = root / "spec.json"
+                spec.write_text(json.dumps(dict(cohort_schema=1, name="example", roles=[
+                    dict(role="focal", where=dict(date_overlap=[year, year]))])))
+                out = root / name
+                sc.main(["graph", "--spec", str(spec), "--panel", str(source),
+                         "--out", str(out), *options])
+                return Panel.read(out / "panel.jsonl")
+            self.assertEqual(set(run("old", 800).people), set("ABC"))
+            opts = ["--date-source", "burial", "--dates", str(dates)]
+            self.assertEqual(set(run("recent", 800, *opts).people), {"C"})
+            new = run("early", -700, *opts)
+            self.assertEqual(set(new.people), {"A"})
+            row, = read_dates(root / "early/date_overrides.tsv")
+            self.assertEqual(row["release"], new.digest)
+            self.assertEqual(row["person"], "A")
+            self.assertEqual(set(run("birth", -900, "--date-source", "birth", "--dates",
+                                     str(dates)).people), {"A"})
+            dates.write_text(dates.read_text().replace(release, new.digest))
+            with self.assertRaisesRegex(ValueError, "Different calendar"):
+                run("bad", 800, *opts)
+
     def test_bundle_metadata_filters_and_group_cap_preserve_exact_genotypes(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
