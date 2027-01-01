@@ -113,6 +113,73 @@ Before saving the [panel](adaptive_kinship/README.md#prepare-the-panel),
 check the assay IDs, marker order and allele orientation against your
 inputs. Store the IDs and marker file digest alongside `packed_mat`.
 
+### Read selected markers from a large panel
+
+Use `selected_calls` when you need a few columns from every assay.
+The example stores the map digest with the packed rows above and reads
+the last marker first. Column numbers start at zero.
+
+```python
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from adaptive_kinship.bundle import digest
+from adaptive_kinship.mapped import selected_calls
+
+ids = ["A", "B"]
+marker_file = b"m1 1 0 10 A G\nm2 1 0 20 C T\nm3 1 0 30 G C\nm4 1 0 40 T A\nm5 1 0 50 A C\n"
+marker_digest = sha256(marker_file).hexdigest()
+with TemporaryDirectory() as directory:
+    path = Path(directory) / "panel.npz"
+    np.savez(path, packed_mat=packed, genetic_id=ids, snp_sha256=marker_digest)
+    archive_digest = digest(path)
+    subset = selected_calls(path, [4, 0], ids=ids, marker_count=markers,
+                            marker_digest=marker_digest, archive_digest=archive_digest,
+                            block_rows=1)
+print(subset.tolist())
+```
+
+The result is `[[2, 0], [0, 3]]`. For an existing panel, take the archive
+digest from a trusted manifest. Verify the marker file against its own
+digest and supply its full marker count, including sites you plan to
+exclude. Keep the archive unchanged throughout the read.
+
+The reader checks the entire archive digest, then maps up to `block_rows`
+assays at a time. It requires an uncompressed, row-major `packed_mat`.
+Reducing the block size limits how much of the file can be mapped at once.
+Allow another byte per assay per requested column for the decoded result.
+
+### Compare diploid sharing at a marker
+
+With unphased diploid calls, you can ask whether each autosomal marker
+favors sharing one or two copies by descent over sharing none. For each
+person and marker, supply a row of posterior probabilities for zero, one
+and two copies of the counted allele. Align the rows and allele choices
+with the frequency vector. Omit sites missing in either person.
+
+```python
+from adaptive_kinship.diploid import cotterman_log_ratios
+
+first = [[1, 0, 0], [1, 0, 0]]
+second = [[1, 0, 0], [0, 0, 1]]
+scores = cotterman_log_ratios(first, second, [0.5, 0.5], error=0.01,
+                              frequency_floor=0.05, ratio_floor=1e-10)
+print(scores.round(2))
+```
+
+The columns give natural log ratios for zero, one and two shared copies.
+At the first marker both people have the same homozygous call. The scores
+are `[0, 0.69, 1.38]`. Opposite homozygotes at the second give
+`[0, -4.61, -4.61]` because the example mixes each sharing model with
+one percent independent draws.
+
+Choose that mixture and both numerical floors for your inputs. The
+frequency floor bounds both allele frequencies. The ratio floor bounds
+the denominator and the weighted ratio before taking logs. For likelihood
+ratios, the two posteriors must use independent Hardy–Weinberg priors at
+those same bounded frequencies. Check the priors used during imputation
+and account for linkage before combining evidence across markers.
+
 ### Find the stretch shared by several scans
 
 Choose two or more scans of one pair and verify that they use the same

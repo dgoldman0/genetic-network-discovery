@@ -136,6 +136,9 @@ costs and checks against the previous CPU implementation.
   Include a scalar string `snp_sha256` to bind the archive to the marker
   file. Without it, the loader can check the width but cannot verify
   marker identity. Pickle loading is disabled.
+  To [read selected markers](https://github.com/dgoldman0/genetic-network-discovery/blob/main/GUIDE.md#read-selected-markers-from-a-large-panel)
+  in blocks, store `packed_mat` uncompressed in row order and retain
+  the archive and marker file digests.
 * Use an ordered GRCh37 marker file. Each line contains the marker ID,
   numeric chromosome, genetic position in Morgans, base position and the
   two alleles, separated by whitespace. Include all sites in packing order.
@@ -254,6 +257,12 @@ command leaves tract boundaries, pedigree assignment and network decisions
 to separate analyses.
 
 ## Python and provenance
+
+For a pair with unphased diploid genotype probabilities,
+[`cotterman_log_ratios`](https://github.com/dgoldman0/genetic-network-discovery/blob/main/GUIDE.md#compare-diploid-sharing-at-a-marker)
+compares zero, one and two copies shared by descent at each autosomal
+marker. The genome-wide screen below uses the full panel to estimate its
+background.
 
 ```python
 from pathlib import Path
