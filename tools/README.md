@@ -138,18 +138,19 @@ mode for topology-only filtering—`link_degree`, `link_component_id`,
 `link_component_size`, `family_degree`, `family_component_id`,
 `family_component_size`, `map_id`, and `map_ids` are populated automatically.
 
-Use `--date-source birth --dates FILE` with a graph to apply reviewed
-[calendar rows](../PEDIGREES.md#which-years-can-fit-together) to `date_overlap`.
-Choose `burial` for explicit burial ranges. Birth-only amendments, held dates
-and missing bounds cannot satisfy a burial overlap. A held date concerns
-chronology. Identity exclusions still require the study's identity policy.
-Both modes check the source digest and leave the original fields intact.
-The manifest records the choice and input hashes. Graph subsets with retained
-amendments include `date_overrides.tsv` bound to the new panel. Pass it
-explicitly on reuse. Without a file these two modes read the panel and
-available pedigree records. The default `legacy` uses the original inclusive
-range columns, then the recorded mean, and takes no override file. Filters
-on named metadata columns always use their recorded values.
+To apply reviewed [calendar rows](../PEDIGREES.md#which-years-can-fit-together)
+to `date_overlap` on a graph, pass `--date-source birth --dates FILE` (or
+`--date-source burial` for explicit burial ranges, where birth-only amendments,
+held dates, and missing bounds do not satisfy an overlap). Both modes verify the
+source digest, preserve original panel fields, and record the selected date
+source and input hashes in the manifest; any graph subset with retained
+amendments writes a panel-bound `date_overrides.tsv` that downstream runs must
+pass explicitly. Omitting `--dates` falls back to the panel and pedigree
+records already present, while the default `legacy` mode ignores override files
+and reads the original inclusive range columns followed by the recorded mean.
+Date holds govern chronology only (identity exclusions still follow the study's
+identity policy), and filters on named metadata columns always evaluate their
+recorded values.
 
 In `graph` mode, extracted cohorts work on both standalone multi-panel
 registries (`source_networks` + standalone `lineages.jsonl`) and legacy
@@ -201,12 +202,11 @@ expected mismatches in the third. The rank-`k` model and median absolute
 deviation calibration produce `prescreen_leads.tsv`, `calibration.tsv` and
 a reusable `embedding.npz` for `stage2_validate.py`.
 
-Review `identity_audit.tsv` before choosing your reference set. For
-each possible duplicate, compare marker overlap and mismatches with
-local peers, then check the source package, assay, skeletal identifier,
-sex and lineage records. Keep unresolved pairs out of the reference
-and evaluation sets. Record repeated assays of one person separately
-from exclusions of close relatives.
+Inspect `identity_audit.tsv` before choosing a reference basis: for each flagged
+duplicate candidate, weigh marker overlap and mismatch rates against local peers
+alongside source package, assay, skeletal ID, sex, and uniparental records,
+keeping unresolved pairs out of both reference and evaluation sets and recording
+repeated assays of one individual separately from close-relative exclusions.
 
 Use `--basis-col COL=VAL` or `--basis-ids` (a plain ID list or TSV such as
 `cohort_members.tsv`) to fit each fold on a reference subset. The prescreener
